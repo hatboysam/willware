@@ -73,26 +73,37 @@ Goal: prove build → package → emulate loop end-to-end with zero product risk
 
 ### 0.1 Unmodified build
 
-Done: fork at `hatboysam/willware` checked out at `a099e11`, submodules init'd.
-Still to do:
+Done (commit `e1f774d`, code byte-identical to upstream `a099e11`):
 
-- [ ] Fetch toolchain + AC79 SDK as above.
-- [ ] Run `./build.sh`, confirm `build/felucca.bin` + `build/*.fwsc` produced.
-- [ ] Run `tests/run_tests.sh`, all green.
-- [ ] Commit docs baseline (`README.md`, `FELUCCA-README.md`, `PLAN.md`) — code stays
-      byte-identical to upstream `a099e11`. Never push to `upstream`.
+- [x] Fork checked out, submodules init'd.
+- [x] Toolchain + AC79 SDK fetched (brew bypassed: `fribidi`+`libraqm` source-built
+      to `~/.local/willware-deps`, Pillow compiled with `raqm: True`).
+- [x] `./build.sh` → `build/felucca.bin` (518536 B) + `build/felucca.fwsc`
+      (610286 B, identity `FM-1_900`).
+- [x] `tests/quick.sh` smoke `fail=0` (package/storage/presets/input/MIDI).
+- [ ] Full `tests/run_tests.sh` to green — deferred to nightly/CI gate (killed
+      mid-run: too slow for iteration; was past UI renders with zero failures).
+- [x] Docs baseline committed (`README.md`, `FELUCCA-README.md`, `PLAN.md`,
+      `tests/quick.sh`). Never push to `upstream`.
 
 Accept: reproducible artifacts on this Mac, no source edits.
 
-### 0.2 Emulated boot
+### 0.2 Emulated boot — DONE (prebuilt `fm1-emu` 0.5.1, no local emu build)
 
-- [ ] Run package in `fm1-emu` web (`joakimeriksson/fm1-emu`) and/or
-      `fm1-live --fwsc build/*.fwsc` natively.
-- [ ] Capture: first-frame screenshot (240x240 LCD), 5s WAV, boot log.
-- [ ] Send scripted input (`FM1_BENCH_KEYS`-style: a few keys + one knob turn),
-      capture second screenshot + WAV delta.
+- [x] `fm1-live --fwsc build/felucca.fwsc --shot/--bench` headless (2.3 MB macOS
+      tarball; `fm1-live` + `fm1-emu` included; local `cargo build` skipped —
+      needs rustup ≥1.85 for edition2024).
+- [x] Captured: LCD frames (`build/emu_smoke/frame_*.png`, 240x240) + boot log +
+      `build/emu_smoke/sound_check.wav` (MIDI ch1/2 + C4 key + encoder, peak 7690).
+- [x] Input lesson: notes before ~400 ms are swallowed by the splash
+      (`kb_boot_hold`, `main.c`/`seq.c`); first silent runs used t=100 ms.
+      Send input at t≥1000 ms. `FM1_BENCH_KEYS` syntax confirmed in
+      `fm1-soc/src/script.rs::queue`.
+- [x] Red herring closed: release `felucca-1.8.4.fwsc` (same 610286 B as our
+      build — build reproduces release) and v1.7.0 were silent for the same
+      too-early-input reason, not emu skew. Unknown-MMIO lines are benign.
 
-Accept: stock Felucca boots, makes sound, responds to input in emu.
+Accept: stock Felucca boots (HOME/ANALOG ACID), makes sound, responds to input.
 
 ### 0.3 Trivial Willware touch (branch `willware-m0`, PR to `main`)
 
@@ -100,7 +111,7 @@ Accept: stock Felucca boots, makes sound, responds to input in emu.
       (`"Felucca"` → `"Willware"`; drawn by `draw_splash()`, called from `main.c:115`).
 - [ ] Rebuild, re-run emu, diff screenshot to prove our edit flows through.
 
-Accept: we can edit → rebuild → re-verify in <10 min. Do not start MVP until this is true.
+Accept: we can edit → rebuild → re-verify in <5 min. Do not start MVP until this is true.
 
 ---
 
