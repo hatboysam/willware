@@ -1,0 +1,176 @@
+# Willware Plan
+
+## Goal
+
+Willware is firmware for the M-VAVE FM-1 synthesizer designed for very young kids.
+Pick a style (Samba, Techno, K-Pop…), pick a preset pack (4 tracks, each a
+different instrument, sequenced like a song), pick a lead instrument. 3 tracks
+play automatically, the kid plays the 4th. Every key is in-scale, knobs evolve
+the lead in constrained ways. UI is picture-first, no reading required.
+
+## Base decisions (locked 2026-11-30)
+
+- **Fork: `hatboysam/willware`** (fork of `hugelton/Felucca` @ `1.8.4` / `a099e11`),
+  not FM1 Open.
+  - Reason: multi-engine + `felucca-bsp` HAL, documented macOS/Docker build,
+    host tests. Willware will be fully customized on top; other forks are
+    steal-from references only (see below), not bases.
+  - Local dir is wired to it: `main` tracks `origin/main`, submodules init'd
+    (`firmware/bsp` @ `9670b5d`, `firmware/engines` @ `9a304aa`).
+    Upstream lives at `upstream` → `hugelton/Felucca` (add on next fetch).
+  - Layout: root `README.md` = Willware vision, `FELUCCA-README.md` = upstream
+    README (Gnomad pattern), `PLAN.md` = this file. Keep Felucca tree otherwise
+    untouched until M0 passes.
+- **License inherits: GPL-3.0-only.** Felucca + engines + bsp obligations
+  travel with any distribution (see `LICENSING.md` / `LICENSES/` pattern).
+- **Build host: macOS + Docker.** JieLi toolchain is Linux x86-64 only;
+  Felucca runs it in `linux/amd64` `debian:bookworm-slim` (Rosetta on Apple Silicon).
+  Keep tree under `/Users` for Docker share.
+- **Hardware: none yet.** All verification is emulator-only until an FM-1 is on hand.
+  Keep `.fwsc` + `fm1_install.py` / rescue compatible from day one.
+
+## Design inspirations (steal, don't fork)
+
+Felucca lineage only. Willware UI/engine is custom, but copy what works:
+
+- **Rainbow Mode** (`joshbartlettband-web/felucca-rainbow`): kid UI benchmark.
+  What we like: picture-first friends/sounds/beats picker, every key color-coded,
+  knobs do visible+audible things, bassline always in-key, volume cap/limiter,
+  staff + FOLLOW/COPY games, `HOME+SAVE` escape to full synth. Copy the
+  no-read patterns, not the friends/games content.
+- **Polly** (`charlesvestal/fm1-polly` on `fm1-base` + `felucca-bsp`): band model.
+  What we like: pick a style → 8-instrument band follows you, grooves A/B,
+  progressions P1-16, songs S1-4 with fills/intro/ending, chord-follow with
+  named chords. This is the template for our 3-auto-tracks + song/pack structure.
+- **Aisling** (`stephencummins/fm1-aisling`, via AMB-1/DUB-1/NACHTFAHRT): generative layer.
+  What we like: plays-itself drone + harps + lead, white keys scale-locked lead
+  that answers your theme, black keys = hold-effects, pieces = preset packs with
+  key/tempo/voices/arc, Journey/Day evolution. Reference for lead-quantize +
+  answer + long-form variation without losing safety.
+- **Sloop** (`isod89/sloop-fm1`): live-groovebox reference only.
+  What we like: 3 synth + drums split, layers, song sections + quick chain.
+  Too power-user to copy UI from; useful for sequencer/song-mode implementation notes.
+
+All above are GPL-3.0; keep license attribution when copying (see `LICENSING.md` pattern).
+
+## Toolchain prerequisites (macOS)
+
+- Python 3 + `Pillow`, `fonttools` (UI font/icons rasterized at build time)
+- Docker Desktop
+- JieLi Linux toolchain: `tools/get_toolchain.sh` → `~/.jieli/toolchain`
+- JieLi AC79 SDK `AC79NN_SDK_V1.2.1_2023-12-13` (only `cpu/wl82/tools`
+  `uboot.boot`, `cfg_tool.bin`, `cfg/eq_cfg_hw.bin` used) → `~/fw-AC79_AIoT_SDK`
+  - Sparse clone is enough, see Felucca `BUILDING.md`
+- Optional: Node.js (installer/editor tests), Emscripten `emcc` (browser demo)
+
+Expected outputs: `build/felucca.bin`, `build/loader/ota.bin`, `build/*.fwsc`.
+
+---
+
+## Milestone 0 — Hello World (before any Willware logic)
+
+Goal: prove build → package → emulate loop end-to-end with zero product risk.
+
+### 0.1 Unmodified build
+
+Done: fork at `hatboysam/willware` checked out at `a099e11`, submodules init'd.
+Still to do:
+
+- [ ] Fetch toolchain + AC79 SDK as above.
+- [ ] Run `./build.sh`, confirm `build/felucca.bin` + `build/*.fwsc` produced.
+- [ ] Run `tests/run_tests.sh`, all green.
+- [ ] Commit docs baseline (`README.md`, `FELUCCA-README.md`, `PLAN.md`) — code stays
+      byte-identical to upstream `a099e11`. Never push to `upstream`.
+
+Accept: reproducible artifacts on this Mac, no source edits.
+
+### 0.2 Emulated boot
+
+- [ ] Run package in `fm1-emu` web (`joakimeriksson/fm1-emu`) and/or
+      `fm1-live --fwsc build/*.fwsc` natively.
+- [ ] Capture: first-frame screenshot (240x240 LCD), 5s WAV, boot log.
+- [ ] Send scripted input (`FM1_BENCH_KEYS`-style: a few keys + one knob turn),
+      capture second screenshot + WAV delta.
+
+Accept: stock Felucca boots, makes sound, responds to input in emu.
+
+### 0.3 Trivial Willware touch (branch `willware-m0`, PR to `main`)
+
+- [ ] One-line change only: `SPLASH_LINES[0]` in `firmware/src/ui_draw.c:1368`
+      (`"Felucca"` → `"Willware"`; drawn by `draw_splash()`, called from `main.c:115`).
+- [ ] Rebuild, re-run emu, diff screenshot to prove our edit flows through.
+
+Accept: we can edit → rebuild → re-verify in <10 min. Do not start MVP until this is true.
+
+---
+
+## Milestone 1 — MVP
+
+One style, one pack, 3 auto + 1 lead. Everything else is a non-goal.
+
+### Scope
+
+- **Content:** 1 style (e.g. Techno), 1 preset pack: drums / bass / chords (auto-loop)
+  + lead (live). Fixed tempo, fixed key.
+- **Lead safety:** quantize all 27 keys to song pentatonic. Octave fixed.
+- **Knobs:** K1–K4 = clamped macros only (e.g. Bright / Wobble / Echo / Fun).
+  No full synth editing in MVP.
+- **UI:** picture picker for style/pack/lead + bottom knob hint bar.
+  Playable with no reading.
+- **State:** PLAY/STOP, loop stays in sync, last selection persists in flash
+  (`FELUCCA_FLASH=1` path).
+
+### Non-goals
+
+Multiple styles/packs, DX7 import, step editing, MIDI out, lessons app,
+advanced mode, USB audio, Bluetooth.
+
+### MVP acceptance (kid proxy)
+
+- Random 60s mash (keys + knobs) in emu: audio never silent/clipped/hung,
+  lead notes 100% in-scale, UI always returns to playing state.
+- Reboot emu: last pack/lead restored from flash.
+- Screenshots + WAV archived as golden references.
+
+---
+
+## Verification loop (no hardware)
+
+Firmware is unusual: real-time audio, flash wear, brick risk. Layers:
+
+1. **Build gate:** `./build.sh` must exit clean, `.fwsc` hash recorded.
+2. **Host unit tests:** `tests/run_tests.sh` + new pure-C tests for:
+   - scale quantizer (all MIDI notes → in-scale set)
+   - pack loader (4 tracks valid, 3 auto / 1 lead split)
+   - knob clamp (macro outputs within safe range)
+   Runs natively on mac, no device needed.
+3. **Emulator as hardware:**
+   - `fm1-live --fwsc build/*.fwsc --shot` → WAV + LCD dumps
+   - scripted input playback, assert sound + screen deltas
+   - `web/emu/` browser demo for quick visual checks
+4. **Golden files:** checked-in screenshots + short WAVs. Diff on CI,
+   human listen on change.
+5. **Install-ready:** keep `fm1pkg.py` / `fm1_install.py` / rescue flow intact
+   so first real flash is low-risk. Document rollback to stock V15/V16.
+
+CI per commit: Docker build → host tests → emu smoke (`--shot` + mash script)
+→ upload `.fwsc` + PNG + WAV.
+
+Fast loop (local iteration): `tests/quick.sh [test ...]` (default `smoke` =
+package + storage + presets + input + MIDI parser, ~30 s after incremental
+`./build.sh`). `tests/quick.sh chord` compiles + runs one area test with the
+runner's flags. Full `tests/run_tests.sh` stays the gate (once per baseline,
+then nightly/CI + before merging to main); fixture/arg tests (slice, adpcm,
+fuzz counts) only run there.
+
+Toolchain note (macOS): Homebrew `pillow` currently wants 32 formulae from
+source + CLT 16.2, so brew is bypassed: `fribidi` + `libraqm` built from source
+to `~/.local/willware-deps`, Pillow compiled against them (`raqm: True`
+confirmed). Revisit if Homebrew ships a Sonoma bottle for pillow again.
+
+## Next after MVP (not started)
+
+- 2nd style/pack, lead instrument picker, tempo control
+- Real FM-1 smoke test + latency/battery check
+- Kid playtest protocol (1-minute “can play without help” test)
+- Revisit forks for V2 features (Rainbow games/staff, Polly songs, Aisling Journey/Day)
