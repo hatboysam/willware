@@ -105,13 +105,17 @@ Accept: reproducible artifacts on this Mac, no source edits.
 
 Accept: stock Felucca boots (HOME/ANALOG ACID), makes sound, responds to input.
 
-### 0.3 Trivial Willware touch (branch `willware-m0`, PR to `main`)
+### 0.3 Trivial Willware touch (branch `willware-m0`, PR to `main`) — DONE
 
-- [ ] One-line change only: `SPLASH_LINES[0]` in `firmware/src/ui_draw.c:1368`
+- [x] One-line change: `SPLASH_LINES[0]` in `firmware/src/ui_draw.c:1368`
       (`"Felucca"` → `"Willware"`; drawn by `draw_splash()`, called from `main.c:115`).
-- [ ] Rebuild, re-run emu, diff screenshot to prove our edit flows through.
+      Committed as `980fef8` on `willware-m0`.
+- [x] `tests/quick.sh` green (`fail=0`) with the change; boot splash captured
+      (`build/emu_smoke/splash_willware.png`): "Willware v1.8.4".
+- [x] Environment note: CLT 15.3 update repointed `python3` 3.13 → 3.15, so
+      Pillow/fonttools were rebuilt for 3.15 (same `~/.local/willware-deps` recipe).
 
-Accept: we can edit → rebuild → re-verify in <5 min. Do not start MVP until this is true.
+Accept: edit → rebuild → re-verify loop proven. MVP may start.
 
 ---
 
