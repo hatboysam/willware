@@ -231,22 +231,82 @@ static void ww_boot(void)
 
 static uint8_t ww_mode = 1;
 
-static const uint16_t ww_macro_param[4] = { P_E4, P_E5, P_DLY, P_REV };
-static const char *const ww_macro_name[4] = { "BRIGHT", "WOBBLE", "ECHO", "SPACE" };
-static const int16_t ww_macro_lo[4] = { 30, 0, 0, 0 };
-static const int16_t ww_macro_hi[4] = { 120, 110, 90, 80 };
+/* per-lead macros, Model:Cycles style: the four knobs mean different things
+ * for each lead voice. Indexed by ANALOG preset (the lead is always ANALOG). */
+typedef struct { const char *name; uint16_t param; int16_t lo, hi; } ww_macro_t;
+#define WW_MAC(nm, pm, lo_, hi_) { nm, pm, lo_, hi_ }
+static const ww_macro_t ww_macros[12][4] = {
+    { WW_MAC("BRIGHT", P_E4, 40, 120), WW_MAC("GRIT", P_E6, 0, 90),
+      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 0 SAW LEAD */
+    { WW_MAC("TONE", P_E4, 30, 110),   WW_MAC("SWELL", P_ATK, 0, 127),
+      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 1 SOFT PAD */
+    { WW_MAC("TONE", P_E4, 20, 110),   WW_MAC("BITE", P_E5, 0, 100),
+      WW_MAC("GRIT", P_E6, 0, 100),   WW_MAC("ECHO", P_DLY, 0, 80) },    /* 2 SQR BASS */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("BODY", P_E1, 0, 127),
+      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 3 PWM STR */
+    { WW_MAC("CUTOFF", P_E4, 20, 120), WW_MAC("RES", P_E5, 0, 120),
+      WW_MAC("GRIT", P_E6, 0, 100),   WW_MAC("ECHO", P_DLY, 0, 90) },    /* 4 ACID */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("DECAY", P_DEC, 0, 127),
+      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 5 SINE KEY */
+    { WW_MAC("CUTOFF", P_E4, 40, 120), WW_MAC("RES", P_E5, 0, 120),
+      WW_MAC("SWIRL", P_CHOR, 0, 90), WW_MAC("DELAY", P_DLY, 0, 90) },   /* 6 RAVE */
+    { WW_MAC("TONE", P_E4, 20, 110),   WW_MAC("GRIT", P_E6, 0, 100),
+      WW_MAC("ECHO", P_DLY, 0, 80),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 7 SUB BASS */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("DECAY", P_DEC, 0, 127),
+      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 8 PLUCK */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("RES", P_E5, 0, 110),
+      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 9 BRASS */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("NOISE", P_E3, 0, 120),
+      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 10 WIND */
+    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("SWELL", P_ATK, 0, 127),
+      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 11 STRINGS */
+};
+
+static const ww_macro_t *ww_lead_macros(void)
+{
+    int32_t pi = trk[WW_LEAD_TRK].preset;
+    if (pi < 0 || pi >= 12)
+        pi = 0;
+    return ww_macros[pi];
+}
+
+/* full-screen takeover animation while a knob is turned */
+enum { WW_AN_SUN, WW_AN_WOBBLE, WW_AN_ECHO, WW_AN_ROCKET };
+static uint8_t ww_anim_on, ww_anim_kind;
+static uint32_t ww_anim_t0;
+static int16_t ww_anim_val;
+static uint8_t ww_last_k = 0xFF;
+#define WW_ANIM_MS 800u
+
+static uint8_t ww_anim_for(uint16_t param)
+{
+    if (param == P_REV)
+        return WW_AN_ROCKET;
+    if (param == P_DLY || param == P_CHOR)
+        return WW_AN_ECHO;
+    if (param == P_E5 || param == P_E6 || param == P_E1 || param == P_E3)
+        return WW_AN_WOBBLE;
+    return WW_AN_SUN;
+}
 
 static int ww_ui_on(void) { return ww_mode; }
 
 static void ww_ui_macro(uint32_t k, int32_t s)
 {
-    int16_t *vp = &trk[WW_LEAD_TRK].p[ww_macro_param[k]];
-    int32_t v = *vp + s * 3;
-    if (v < ww_macro_lo[k])
-        v = ww_macro_lo[k];
-    if (v > ww_macro_hi[k])
-        v = ww_macro_hi[k];
+    const ww_macro_t *m = &ww_lead_macros()[k];
+    int16_t *vp = &trk[WW_LEAD_TRK].p[m->param];
+    int32_t v = *vp + s * 4;
+    if (v < m->lo)
+        v = m->lo;
+    if (v > m->hi)
+        v = m->hi;
     *vp = (int16_t)v;
+    ww_last_k = (uint8_t)k;
+    ww_anim_on = 1;
+    ww_anim_kind = ww_anim_for(m->param);
+    ww_anim_t0 = fm1_ms;
+    ww_anim_val = (int16_t)v;
+    ui.force = 1;
 }
 
 /* PRESETS knob: cycle the lead voice within the current pack's genre list */
@@ -336,24 +396,79 @@ static void ww_draw_static(void)
     }
     cv_blit(124, 140);
 
-    /* four macro bars */
-    cv_begin(240, 50, T_BG);
-    for (k = 0; k < 4u; k++) {
-        int32_t v = trk[WW_LEAD_TRK].p[ww_macro_param[k]];
-        int32_t lo = ww_macro_lo[k], hi = ww_macro_hi[k], h = 28, fill;
-        int32_t x = (int32_t)k * 60 + 8;
-        uint16_t col = k == 0 ? T_THEME : k == 1 ? T_ACCENT : k == 2 ? T_KEY : T_SEL;
-        if (v < lo)
-            v = lo;
-        if (v > hi)
-            v = hi;
-        fill = (v - lo) * h / (hi - lo);
-        cv_text(x, 0, &AF_S, ww_macro_name[k], T_MID);
-        cv_rrect(x, 14, 44, h + 6, 6, T_RAISE, T_BG);
-        if (fill > 0)
-            cv_rect(x + 4, 17 + (h - fill), 36, fill, col);
+    /* four macro "buttons": a coloured dot and its name (no levels shown) */
+    cv_begin(240, 44, T_BG);
+    {
+        const ww_macro_t *m = ww_lead_macros();
+        for (k = 0; k < 4u; k++) {
+            int32_t x = (int32_t)k * 60 + 8;
+            uint16_t col = k == 0 ? T_THEME : k == 1 ? T_ACCENT : k == 2 ? T_KEY : T_SEL;
+            cv_rrect(x + 12, 2, 20, 20, 10, col, T_BG);
+            if (k == ww_last_k)
+                cv_frame(x + 10, 0, 24, 24, T_TEXT);
+            cv_text(x, 26, &AF_S, m[k].name, T_MID);
+        }
     }
     cv_blit(0, 182);
+}
+
+/* full-screen takeover while a knob turns. Drawn straight on the panel
+ * (lcd_fill), so it may take the whole 240x240. */
+static void ww_draw_anim(uint8_t kind, uint32_t el, int16_t val)
+{
+    uint32_t p = el * 256u / WW_ANIM_MS;    /* 0..256 */
+    int32_t cx = 120, cy = 120, i;
+    static const int8_t RAYX[8] = { 1, -1, 0, 0, 1, -1, 1, -1 };
+    static const int8_t RAYY[8] = { 0, 0, 1, -1, 1, -1, -1, 1 };
+    lcd_fill(0, 0, 240, 240, T_BG);
+
+    if (kind == WW_AN_ROCKET) {             /* SPACE: a rocket takes off */
+        int32_t y = 210 - (int32_t)(p * 200u / 256u);
+        int32_t fh = 14 + (val * 22 / 85);
+        lcd_fill(30, 40, 3, 3, T_DIM);  lcd_fill(200, 30, 3, 3, T_DIM);
+        lcd_fill(60, 90, 3, 3, T_DIM);  lcd_fill(170, 80, 3, 3, T_DIM);
+        lcd_fill(92, 160, 3, 3, T_DIM); lcd_fill(210, 150, 3, 3, T_DIM);
+        lcd_fill(cx - 8, y + 52, 16, fh, T_ACCENT);     /* flame */
+        lcd_fill(cx - 5, y + 52 + fh, 10, 9, T_REC);
+        lcd_fill(cx - 12, y, 24, 52, T_TEXT);           /* body */
+        lcd_fill(cx - 6, y - 10, 12, 10, T_THEME);      /* nose */
+        lcd_fill(cx - 3, y - 18, 6, 8, T_THEME);
+        lcd_fill(cx - 22, y + 34, 10, 18, T_MID);       /* fins */
+        lcd_fill(cx + 12, y + 34, 10, 18, T_MID);
+        lcd_fill(cx - 4, y + 14, 8, 8, T_ACCENT);       /* window */
+    } else if (kind == WW_AN_ECHO) {        /* ECHO: rings ripple outward */
+        for (i = 0; i < 4; i++) {
+            int32_t rr = (int32_t)((el * 140u / WW_ANIM_MS) + (uint32_t)i * 34u) % 120;
+            uint16_t col = i == 0 ? T_ACCENT : i == 1 ? T_THEME : i == 2 ? T_MID : T_DIM;
+            lcd_fill(cx - rr, cy - rr, 2 * rr, 3, col);
+            lcd_fill(cx - rr, cy + rr, 2 * rr, 3, col);
+            lcd_fill(cx - rr, cy - rr, 3, 2 * rr, col);
+            lcd_fill(cx + rr, cy - rr, 3, 2 * rr, col);
+        }
+        lcd_fill(cx - 12, cy - 12, 24, 24, T_TINT);
+    } else if (kind == WW_AN_WOBBLE) {      /* WOBBLE: a wave grows */
+        int32_t amp = 12 + (val * 70 / 120);
+        for (i = 0; i < 240; i += 3) {
+            int32_t ph = (int32_t)(i * 2) + (int32_t)(el / 3u);
+            int32_t tri = ph % 64;
+            int32_t y;
+            if (tri > 32)
+                tri = 64 - tri;             /* 0..32 */
+            y = cy + (tri - 16) * amp / 16;
+            lcd_fill(i, y, 3, 3, T_ACCENT);
+        }
+    } else {                                /* BRIGHT: a sun grows */
+        int32_t r = 14 + (int32_t)(p * 55u / 256u) + val / 8;
+        for (i = -r; i <= r; i++) {
+            int32_t w = r * r - i * i, s = 0;
+            while ((s + 1) * (s + 1) <= w && s < r)
+                s++;
+            lcd_fill(cx - s, cy + i, 2 * s, 1, T_THEME);
+        }
+        for (i = 0; i < 8; i++)
+            lcd_fill(cx + RAYX[i] * (r + 8) - 2, cy + RAYY[i] * (r + 8) - 2, 5, 5, T_ACCENT);
+    }
+    lcd_sync();                             /* lcd_fill is buffered: push the frame to the panel */
 }
 
 static int ww_ui_draw(void)
@@ -366,12 +481,33 @@ static int ww_ui_draw(void)
         return 0;
     song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
 
+    /* a knob turn takes over the whole screen for a moment */
+    if (ww_anim_on) {
+        static uint32_t last;
+        uint32_t el = fm1_ms - ww_anim_t0;
+        if (el >= WW_ANIM_MS) {
+            ww_anim_on = 0;
+            ww_sig = 0xFFFFFFFFu;           /* chrome must redraw after it */
+            ww_csig = 0xFFFFFFFFu;
+        } else {
+            if (el - last >= 33u) {
+                last = el;
+                ww_draw_anim(ww_anim_kind, el, ww_anim_val);
+            }
+            return 1;
+        }
+    }
+
     /* static chrome: redraw only when the visible state changes */
     sig = song.playing ? 1u : 0u;
     sig = sig * 131u + (uint32_t)ww_pack;
     sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
-    for (k = 0; k < 4u; k++)
-        sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[ww_macro_param[k]];
+    sig = sig * 131u + (uint32_t)ww_last_k;
+    {
+        const ww_macro_t *m = ww_lead_macros();
+        for (k = 0; k < 4u; k++)
+            sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[m[k].param];
+    }
     if (ui.force || sig != ww_sig) {
         ww_sig = sig;
         ww_csig = 0xFFFFFFFFu;          /* force the character with it */

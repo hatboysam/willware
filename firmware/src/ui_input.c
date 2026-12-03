@@ -1576,10 +1576,19 @@ static void ui_input(void)
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
-    if (ww_ui_on())                                     /* Willware kid mode: only transport + octave + REC reach
+    if (ww_ui_on()) {                                   /* Willware kid mode: only transport + octave + REC reach
                                                          * the normal page logic; page buttons are ignored */
+        int32_t es;
         pressed &= (1u << panel.btn[B_PLAY]) | (1u << panel.btn[B_REC]) |
                    (1u << panel.btn[B_OCTUP]) | (1u << panel.btn[B_OCTDN]);
+        for (k = 0; k < 4u; k++)                        /* the four lead macros, read before layer/quiet logic */
+            if ((es = panel_enc(EN_K1 + k)) != 0)
+                ww_ui_macro(k, es);
+        if ((es = panel_enc(EN_ALGO)) != 0)
+            ww_ui_pack_step(es);
+        if ((es = panel_enc(EN_PRESET)) != 0)
+            ww_ui_lead_step(es);
+    }
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */
         mom_restore();
         ui_message("BACK");
