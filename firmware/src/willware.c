@@ -9,6 +9,9 @@
 #ifndef WILLWARE_OFF
 
 #define WW_LEAD_TRK 3
+#define WW_NPACK 2
+static uint8_t ww_pack;
+static const char *const ww_pack_name[WW_NPACK] = { "TECHNO", "HOUSE" };
 
 /* clear a track's 64 steps without memset (host + firmware safe) */
 static void ww_clear_steps(track_t *t)
@@ -109,7 +112,7 @@ static void ww_chord(track_t *t, uint32_t s, uint8_t a, uint8_t b, uint8_t c)
 static void ww_apply_pack(uint8_t pack)
 {
     track_t *d, *b, *c, *l;
-    (void)pack;
+    ww_pack = (uint8_t)(pack % WW_NPACK);
 
     for (uint32_t i = 0; i < NTRK; i++) {
         ww_clear_steps(&trk[i]);
@@ -134,23 +137,38 @@ static void ww_apply_pack(uint8_t pack)
     ww_hits(d, 1, 0x8);   ww_hits(d, 3, 0x8);   ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
     ww_hits(d, 9, 0x8);   ww_hits(d, 11, 0x8);  ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
 
-    /* T2 bass: offbeat acid 8ths on A2, an octave lift on the last */
+    /* T2 bass + T3 chords: the groove varies per pack */
     b = &trk[1];
-    ww_sound(b, 0 /* ANALOG */, 4 /* ACID */);
-    b->p[P_LEVEL] = 104;
-    b->p[P_E4] = 68;                /* CUT: open enough to bite */
-    b->p[P_E5] = 100;               /* RES */
-    b->p[P_E6] = 28;                /* DRV */
-    b->p[P_GLIDE] = 8;
-    ww_note1(b, 2, 45); ww_note1(b, 6, 45); ww_note1(b, 10, 45); ww_note1(b, 14, 57);
-
-    /* T3 chords: short A-minor stabs on 2 & 4 (PWM STR), not a pad */
     c = &trk[2];
-    ww_sound(c, 0 /* ANALOG */, 3 /* PWM STR */);
-    c->p[P_LEVEL] = 72;
-    c->p[P_SGATE] = 38;             /* short stab */
-    ww_chord(c, 4, 57, 60, 64);
-    ww_chord(c, 12, 57, 60, 64);
+    if (ww_pack == 0) {             /* TECHNO: offbeat acid bass, stabs on the beats */
+        ww_sound(b, 0 /* ANALOG */, 4 /* ACID */);
+        b->p[P_LEVEL] = 104;
+        b->p[P_E4] = 68;            /* CUT */
+        b->p[P_E5] = 100;           /* RES */
+        b->p[P_E6] = 28;            /* DRV */
+        b->p[P_GLIDE] = 8;
+        ww_note1(b, 2, 45); ww_note1(b, 6, 45); ww_note1(b, 10, 45); ww_note1(b, 14, 57);
+        ww_sound(c, 0, 3 /* PWM STR */);
+        c->p[P_LEVEL] = 72;
+        c->p[P_SGATE] = 38;
+        ww_chord(c, 4, 57, 60, 64);
+        ww_chord(c, 12, 57, 60, 64);
+        song.g[G_BPM] = 128;
+    } else {                        /* HOUSE: bass on the beats, offbeat chord stabs */
+        ww_sound(b, 0, 2 /* SQR BASS */);
+        b->p[P_LEVEL] = 102;
+        b->p[P_E4] = 58;
+        b->p[P_E5] = 40;
+        ww_note1(b, 0, 45); ww_note1(b, 4, 45); ww_note1(b, 8, 48); ww_note1(b, 12, 43);
+        ww_sound(c, 0, 3 /* PWM STR */);
+        c->p[P_LEVEL] = 76;
+        c->p[P_SGATE] = 34;
+        ww_chord(c, 2, 57, 60, 64);
+        ww_chord(c, 6, 57, 60, 64);
+        ww_chord(c, 10, 57, 60, 64);
+        ww_chord(c, 14, 57, 60, 64);
+        song.g[G_BPM] = 122;
+    }
 
     /* T4 lead: live only, every key snapped into A minor pentatonic; fat unison saw */
     l = &trk[3];
@@ -170,7 +188,6 @@ static void ww_apply_pack(uint8_t pack)
     l->p[P_QUANT] = QN_SNAP;        /* every key rounds into the scale */
     l->p[P_TRANS] = 0;
 
-    song.g[G_BPM] = 128;
     song.g[G_SWING] = 0;
     song.g[G_CLOCK] = 0;
     song.sel = WW_LEAD_TRK;
@@ -208,18 +225,43 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     *vp = (int16_t)v;
 }
 
+/* PRESETS knob: cycle the lead voice */
+static void ww_ui_lead_step(int32_t s)
+{
+    track_t *t = &trk[WW_LEAD_TRK];
+    const engine_t *e = ENGINES[eng_idx(t->eng_req)];
+    int32_t p;
+    if (!e->npresets)
+        return;
+    p = (int32_t)t->preset + (s > 0 ? 1 : -1);
+    if (p < 0)
+        p = (int32_t)e->npresets - 1;
+    if (p >= (int32_t)e->npresets)
+        p = 0;
+    apply_preset_to(t, (uint32_t)p);
+}
+
+/* ALGORITHM knob: cycle packs */
+static void ww_ui_pack_step(int32_t s)
+{
+    int32_t p = (int32_t)ww_pack + (s > 0 ? 1 : -1);
+    if (p < 0)
+        p = WW_NPACK - 1;
+    if (p >= WW_NPACK)
+        p = 0;
+    ww_apply_pack((uint8_t)p);
+}
+
 /* the animated buddy: bobs and mouths on the beat, blinks, sleeps when stopped.
  * Drawn into its own region only, so the static chrome is never repainted. */
-static void ww_draw_char(uint8_t playing, uint32_t t, int32_t bob, int32_t mouth, int32_t blink)
+static void ww_draw_char(int32_t bob, int32_t mouth, int32_t eyeh)
 {
-    int32_t eyeh = blink ? 3 : 16;
     cv_begin(160, 100, T_BG);
     cv_rrect(30, 8 + bob, 100, 76, 26, T_THEME, T_BG);      /* body */
     cv_rect(78, 2 + bob, 4, 8, T_ACCENT);                   /* antenna */
     cv_rect(62, 36 + bob, 10, eyeh, T_INK);                 /* eyes */
     cv_rect(88, 36 + bob, 10, eyeh, T_INK);
     cv_rect(70, 66 + bob, 20, mouth, T_INK);                /* mouth */
-    (void)t;
     cv_blit(40, 34);
 }
 
@@ -245,13 +287,17 @@ static void ww_draw_static(void)
     cv_begin(108, 34, T_BG);
     cv_rrect(0, 0, 108, 34, 8, T_SURF, T_BG);
     cv_text(8, 4, &AF_S, "PACK", T_MID);
-    cv_text(8, 16, &AF_S, "TECHNO", T_TEXT);
+    cv_text(8, 16, &AF_S, ww_pack_name[ww_pack], T_TEXT);
     cv_blit(8, 140);
     cv_begin(108, 34, T_BG);
     cv_rrect(0, 0, 108, 34, 8, T_TINT, T_BG);
     cv_frame(1, 1, 106, 32, T_ACCENT);
     cv_text(8, 4, &AF_S, "LEAD", T_MID);
-    cv_text(8, 16, &AF_S, "SAW", T_TEXT);
+    {
+        const engine_t *le = ENGINES[eng_idx(trk[WW_LEAD_TRK].eng_req)];
+        const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
+        cv_text(8, 16, &AF_S, ln, T_TEXT);
+    }
     cv_blit(124, 140);
 
     /* four macro bars */
@@ -286,6 +332,8 @@ static int ww_ui_draw(void)
 
     /* static chrome: redraw only when the visible state changes */
     sig = song.playing ? 1u : 0u;
+    sig = sig * 131u + (uint32_t)ww_pack;
+    sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
     for (k = 0; k < 4u; k++)
         sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[ww_macro_param[k]];
     if (ui.force || sig != ww_sig) {
@@ -294,7 +342,7 @@ static int ww_ui_draw(void)
         ww_draw_static();
     }
 
-    /* the buddy: beat-synced bob + mouth, occasional blink */
+    /* the buddy: beat-synced bob + mouth, occasional blink, excited by keys */
     beat = song.g[G_BPM] > 0 ? 60000u / (uint32_t)song.g[G_BPM] : 500u;
     ph = beat ? fm1_ms % beat : 0u;
     if (song.playing) {
@@ -307,10 +355,19 @@ static int ww_ui_draw(void)
         mouth = 2;
     }
     blink = ((fm1_ms / 90u) % 43u) < 2u;
-    csig = (uint32_t)(bob + 10) * 100u + (uint32_t)mouth * 4u + (blink ? 1u : 0u) + (song.playing ? 10000u : 0u);
-    if (csig != ww_csig) {
-        ww_csig = csig;
-        ww_draw_char((uint8_t)song.playing, fm1_ms, bob, mouth, blink);
+    {
+        int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
+        if (keys) {                     /* a key is down: wide eyes, big grin, hop */
+            eyeh = 20;
+            mouth = 13;
+            bob -= 4;
+        }
+        csig = (uint32_t)(bob + 20) * 1000u + (uint32_t)mouth * 40u + (uint32_t)eyeh +
+               (keys ? 100000u : 0u) + (song.playing ? 200000u : 0u);
+        if (csig != ww_csig) {
+            ww_csig = csig;
+            ww_draw_char(bob, mouth, eyeh);
+        }
     }
     return 1;
 }
@@ -319,6 +376,8 @@ static int ww_ui_draw(void)
 static int ww_ui_on(void) { return 0; }
 static int ww_ui_draw(void) { return 0; }
 static void ww_ui_macro(uint32_t k, int32_t s) { (void)k; (void)s; }
+static void ww_ui_lead_step(int32_t s) { (void)s; }
+static void ww_ui_pack_step(int32_t s) { (void)s; }
 #endif /* WILLWARE_NO_UI */
 
 #endif /* WILLWARE_OFF */

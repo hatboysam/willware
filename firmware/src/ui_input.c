@@ -1547,6 +1547,8 @@ static void ui_notices(void)
 
 static int ww_ui_on(void);                    /* willware.c: 1 while the kid screen is up */
 static void ww_ui_macro(uint32_t k, int32_t s);
+static void ww_ui_lead_step(int32_t s);
+static void ww_ui_pack_step(int32_t s);
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
@@ -1844,10 +1846,18 @@ static void ui_input(void)
      * pass runs, so one landing after the layer's read went to the page as well: KNOB 1..4 edited the layer's control
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
-    if (!lay && (s = panel_enc(EN_PRESET)) != 0)
-        presets_turn(s);
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page */
-        track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+    if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
+        if (ww_ui_on())
+            ww_ui_lead_step(s);                    /* Willware: PRESETS cycles the lead voice */
+        else
+            presets_turn(s);
+    }
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0) {   /* ALGORITHM: the selected track, on every page */
+        if (ww_ui_on())
+            ww_ui_pack_step(s);                    /* Willware: ALGORITHM cycles packs */
+        else
+            track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
+    }
     if ((s = glo ? sel : panel_enc(EN_SELECT)) != 0) {   /* SELECT knob = global tempo; */
         if (!glo && sel_mode() >= SEL_MODW) {         /* MENU > SELECT MODW / VEL (1.5.6, #84): it plays */
             sel_play(sel_mode(), s);
