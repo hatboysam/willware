@@ -137,13 +137,25 @@ Work breakdown (each verifiable in the fast loop + emu):
   WILLWARE title, play/stop shape, PACK tile, active LEAD tile, four macro bars.
   `ui_input()` masks page buttons in kid mode (only PLAY/REC/OCT reach the page
   logic) and forces keys to the lead. Emu: `build/emu_smoke/willware_kid_ui.png`,
-  `willware_kid_playing.png`. Escape back to normal UI still TODO (next).
+  `willware_kid_playing.png`. Flicker fixed with change-signature redraw.
+  Escape back to normal UI still TODO.
 - **M1.3 Four safe macros — DONE.** K1–K4 -> lead `P_E4` CUT, `P_E5` RES, `P_DLY`,
   `P_REV`, clamped to safe ranges (`ww_macro_lo/hi`); bars mirror values.
-- **M1.4 Persistence.** Last pack/lead remembered across reboot (settings or
-  autosave field), not overwritten by `ww_boot` on every start.
-- **M1.5 Kid-proxy acceptance.** Scripted 60 s mash in emu: audio never
-  silent/clipped/hung; lead in-scale; UI returns to playing; reboot restores.
+- **M1.4 Visual personality (IN PROGRESS).** OP-1 / OP-Z style goofy animation:
+  a character that bobs and mouths on the beat, blinks, and sleeps when stopped.
+  Draw only the animated region, redraw on discrete state change (not per frame).
+  Still no reading required. Later: more characters / pictogram tiles.
+- **M1.5 Make it changeable.** PRESETS cycles lead voice (tile swaps); another
+  control cycles packs. Then escape combo back to full Felucca.
+- **M1.6 Kid-proxy acceptance.** Scripted 60 s mash in emu: audio never
+  silent/clipped/hung; lead in-scale; UI returns to playing.
+
+### Explicitly deferred (user call 2026-12-02)
+
+- **Boot persistence** of last pack/lead: not important until a late milestone.
+- **Beat variation / evolution**: each pack should vary the backing beat over
+  time (fills, variations) or even an evolving mode so it is less repetitive.
+  Later milestone (after the UI/UX pass), not MVP-blocking.
 
 ### Scope
 

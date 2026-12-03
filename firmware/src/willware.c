@@ -208,71 +208,110 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     *vp = (int16_t)v;
 }
 
-static int ww_ui_draw(void)
+/* the animated buddy: bobs and mouths on the beat, blinks, sleeps when stopped.
+ * Drawn into its own region only, so the static chrome is never repainted. */
+static void ww_draw_char(uint8_t playing, uint32_t t, int32_t bob, int32_t mouth, int32_t blink)
 {
-    uint32_t k, sig;
-    static uint32_t ww_sig = 0xFFFFFFFFu;
-    if (!ww_mode)
-        return 0;
-    song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
+    int32_t eyeh = blink ? 3 : 16;
+    cv_begin(160, 100, T_BG);
+    cv_rrect(30, 8 + bob, 100, 76, 26, T_THEME, T_BG);      /* body */
+    cv_rect(78, 2 + bob, 4, 8, T_ACCENT);                   /* antenna */
+    cv_rect(62, 36 + bob, 10, eyeh, T_INK);                 /* eyes */
+    cv_rect(88, 36 + bob, 10, eyeh, T_INK);
+    cv_rect(70, 66 + bob, 20, mouth, T_INK);                /* mouth */
+    (void)t;
+    cv_blit(40, 34);
+}
 
-    /* redraw only when the visible state changes (a full clear + repaint every
-     * frame flickers on the panel) */
-    sig = song.playing ? 1u : 0u;
-    for (k = 0; k < 4u; k++)
-        sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[ww_macro_param[k]];
-    if (!ui.force && sig == ww_sig)
-        return 1;
-    ww_sig = sig;
-
+/* static chrome: title, transport shape, pack/lead chips, macro bars */
+static void ww_draw_static(void)
+{
+    uint32_t k;
     lcd_fill(0, 0, 240, 240, T_BG);
 
-    /* title + transport shape (triangle = play, two bars = stop) */
-    cv_begin(240, 30, T_BG);
-    cv_text(8, 4, &AF_M, "WILLWARE", T_TEXT);
+    cv_begin(240, 28, T_BG);
+    cv_text(8, 3, &AF_M, "WILLWARE", T_TEXT);
     if (song.playing) {
-        cv_rect(206, 7, 8, 16, T_ACCENT);
-        cv_rect(218, 7, 8, 16, T_ACCENT);
+        cv_rect(206, 6, 8, 16, T_ACCENT);
+        cv_rect(218, 6, 8, 16, T_ACCENT);
     } else {
-        cv_line_t(206, 5, 206, 25, T_ACCENT, 3);
-        cv_line_t(206, 5, 223, 15, T_ACCENT, 3);
-        cv_line_t(206, 25, 223, 15, T_ACCENT, 3);
+        cv_line_t(206, 4, 206, 24, T_ACCENT, 3);
+        cv_line_t(206, 4, 223, 14, T_ACCENT, 3);
+        cv_line_t(206, 24, 223, 14, T_ACCENT, 3);
     }
     cv_blit(0, 0);
 
-    /* pack tile */
-    cv_begin(224, 52, T_BG);
-    cv_rrect(0, 0, 224, 52, 10, T_SURF, T_BG);
-    cv_text(12, 6, &AF_S, "PACK", T_MID);
-    cv_text(12, 22, &AF_M, "TECHNO", T_TEXT);
-    cv_blit(8, 38);
+    /* pack + lead chips: two separate canvases (the pattern the first pass used) */
+    cv_begin(108, 34, T_BG);
+    cv_rrect(0, 0, 108, 34, 8, T_SURF, T_BG);
+    cv_text(8, 4, &AF_S, "PACK", T_MID);
+    cv_text(8, 16, &AF_S, "TECHNO", T_TEXT);
+    cv_blit(8, 140);
+    cv_begin(108, 34, T_BG);
+    cv_rrect(0, 0, 108, 34, 8, T_TINT, T_BG);
+    cv_frame(1, 1, 106, 32, T_ACCENT);
+    cv_text(8, 4, &AF_S, "LEAD", T_MID);
+    cv_text(8, 16, &AF_S, "SAW", T_TEXT);
+    cv_blit(124, 140);
 
-    /* lead tile (active: accent frame) */
-    cv_begin(224, 52, T_BG);
-    cv_rrect(0, 0, 224, 52, 10, T_TINT, T_BG);
-    cv_frame(1, 1, 222, 50, T_ACCENT);
-    cv_text(12, 6, &AF_S, "LEAD", T_MID);
-    cv_text(12, 22, &AF_M, "SAW", T_TEXT);
-    cv_blit(8, 96);
-
-    /* four macro bars: value -> filled height */
-    cv_begin(224, 78, T_BG);
+    /* four macro bars */
+    cv_begin(240, 50, T_BG);
     for (k = 0; k < 4u; k++) {
         int32_t v = trk[WW_LEAD_TRK].p[ww_macro_param[k]];
-        int32_t lo = ww_macro_lo[k], hi = ww_macro_hi[k], h = 44, fill;
-        int32_t x = (int32_t)k * 56;
+        int32_t lo = ww_macro_lo[k], hi = ww_macro_hi[k], h = 28, fill;
+        int32_t x = (int32_t)k * 60 + 8;
         uint16_t col = k == 0 ? T_THEME : k == 1 ? T_ACCENT : k == 2 ? T_KEY : T_SEL;
         if (v < lo)
             v = lo;
         if (v > hi)
             v = hi;
         fill = (v - lo) * h / (hi - lo);
-        cv_text(x + 4, 0, &AF_S, ww_macro_name[k], T_MID);
-        cv_rrect(x + 4, 14, 44, h + 8, 6, T_RAISE, T_BG);
+        cv_text(x, 0, &AF_S, ww_macro_name[k], T_MID);
+        cv_rrect(x, 14, 44, h + 6, 6, T_RAISE, T_BG);
         if (fill > 0)
-            cv_rect(x + 8, 18 + (h - fill), 36, fill, col);
+            cv_rect(x + 4, 17 + (h - fill), 36, fill, col);
     }
-    cv_blit(8, 156);
+    cv_blit(0, 182);
+}
+
+static int ww_ui_draw(void)
+{
+    uint32_t k, sig, csig;
+    static uint32_t ww_sig = 0xFFFFFFFFu, ww_csig = 0xFFFFFFFFu;
+    uint32_t beat, ph;
+    int32_t bob = 0, mouth = 3, blink;
+    if (!ww_mode)
+        return 0;
+    song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
+
+    /* static chrome: redraw only when the visible state changes */
+    sig = song.playing ? 1u : 0u;
+    for (k = 0; k < 4u; k++)
+        sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[ww_macro_param[k]];
+    if (ui.force || sig != ww_sig) {
+        ww_sig = sig;
+        ww_csig = 0xFFFFFFFFu;          /* force the character with it */
+        ww_draw_static();
+    }
+
+    /* the buddy: beat-synced bob + mouth, occasional blink */
+    beat = song.g[G_BPM] > 0 ? 60000u / (uint32_t)song.g[G_BPM] : 500u;
+    ph = beat ? fm1_ms % beat : 0u;
+    if (song.playing) {
+        if (ph < beat / 10u)
+            bob = -6;
+        else if (ph < beat / 5u)
+            bob = -3;
+        mouth = ph < beat / 6u ? 10 : 3;
+    } else {
+        mouth = 2;
+    }
+    blink = ((fm1_ms / 90u) % 43u) < 2u;
+    csig = (uint32_t)(bob + 10) * 100u + (uint32_t)mouth * 4u + (blink ? 1u : 0u) + (song.playing ? 10000u : 0u);
+    if (csig != ww_csig) {
+        ww_csig = csig;
+        ww_draw_char((uint8_t)song.playing, fm1_ms, bob, mouth, blink);
+    }
     return 1;
 }
 #else
