@@ -210,10 +210,20 @@ static void ww_ui_macro(uint32_t k, int32_t s)
 
 static int ww_ui_draw(void)
 {
-    uint32_t k;
+    uint32_t k, sig;
+    static uint32_t ww_sig = 0xFFFFFFFFu;
     if (!ww_mode)
         return 0;
     song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
+
+    /* redraw only when the visible state changes (a full clear + repaint every
+     * frame flickers on the panel) */
+    sig = song.playing ? 1u : 0u;
+    for (k = 0; k < 4u; k++)
+        sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[ww_macro_param[k]];
+    if (!ui.force && sig == ww_sig)
+        return 1;
+    ww_sig = sig;
 
     lcd_fill(0, 0, 240, 240, T_BG);
 
