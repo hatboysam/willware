@@ -102,7 +102,10 @@ static void ww_chord(track_t *t, uint32_t s, uint8_t a, uint8_t b, uint8_t c)
     ww_note(t, s, v, 3);
 }
 
-/* pack 0: "Techno" in A minor, 120 BPM. drums/bass/chords loop; lead live + scale-locked. */
+/* pack 0: "Techno" in A minor, 128 BPM. drums/bass/chords loop; lead live + scale-locked.
+ * Drums: 4-on-floor kick, clap 2&4, offbeat open hats, quiet 16th closed hats.
+ * Bass: offbeat acid 8ths (ACID preset, mono, resonance). Chords: short Am stabs.
+ * Lead: SAW LEAD, unison + detune + drive + sends, so it cuts through. */
 static void ww_apply_pack(uint8_t pack)
 {
     track_t *d, *b, *c, *l;
@@ -113,37 +116,61 @@ static void ww_apply_pack(uint8_t pack)
         ww_common(&trk[i]);
     }
 
-    /* T1 drums: four-on-the-floor kick, clap on 2 & 4, offbeat hats */
+    /* T1 drums (lanes: 0 KICK 1 SNARE 2 CLAP 3 HAT 4 OPENHAT 5 TOM 6 RIM 7 BELL) */
     d = &trk[0];
     ww_sound(d, ENGI_DRUM, 0);
-    d->p[P_LEVEL] = 110;
-    ww_hits(d, 0, 0x1);  ww_hits(d, 4, 0x5);  ww_hits(d, 8, 0x1);  ww_hits(d, 12, 0x5);
-    ww_hits(d, 2, 0x8);  ww_hits(d, 6, 0x8);  ww_hits(d, 10, 0x8); ww_hits(d, 14, 0x8);
+    d->p[P_LEVEL] = 112;
+    d->p[P_LN0] = 127;              /* kick: loudest */
+    d->p[P_LN1] = 90;
+    d->p[P_LN2] = 100;              /* clap */
+    d->p[P_LN3] = 52;               /* closed hat: quiet 16ths */
+    d->p[P_LN4] = 88;               /* open hat: offbeat */
+    d->p[P_LN5] = 90;
+    d->p[P_LN6] = 70;
+    d->p[P_LN7] = 90;
+    ww_hits(d, 0, 0x1);   ww_hits(d, 4, 0x1);   ww_hits(d, 8, 0x1);   ww_hits(d, 12, 0x1);
+    ww_hits(d, 4, 0x5);   ww_hits(d, 12, 0x5);                      /* + clap on 2 & 4 */
+    ww_hits(d, 2, 0x10);  ww_hits(d, 6, 0x10);  ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10); /* open hat offbeats */
+    ww_hits(d, 1, 0x8);   ww_hits(d, 3, 0x8);   ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
+    ww_hits(d, 9, 0x8);   ww_hits(d, 11, 0x8);  ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
 
-    /* T2 bass: sparse root/fifth line (A2, A2, C3, G2) */
+    /* T2 bass: offbeat acid 8ths on A2, an octave lift on the last */
     b = &trk[1];
-    ww_sound(b, 0 /* ANALOG */, 0);
-    b->p[P_LEVEL] = 95;
-    ww_note1(b, 0, 45); ww_note1(b, 4, 45); ww_note1(b, 8, 48); ww_note1(b, 12, 43);
+    ww_sound(b, 0 /* ANALOG */, 4 /* ACID */);
+    b->p[P_LEVEL] = 104;
+    b->p[P_E4] = 68;                /* CUT: open enough to bite */
+    b->p[P_E5] = 100;               /* RES */
+    b->p[P_E6] = 28;                /* DRV */
+    b->p[P_GLIDE] = 8;
+    ww_note1(b, 2, 45); ww_note1(b, 6, 45); ww_note1(b, 10, 45); ww_note1(b, 14, 57);
 
-    /* T3 chords: A minor triad held across the bar */
+    /* T3 chords: short A-minor stabs on 2 & 4 (PWM STR), not a pad */
     c = &trk[2];
-    ww_sound(c, 0 /* ANALOG */, 2);
-    c->p[P_LEVEL] = 78;
-    c->p[P_SGATE] = 120;
-    ww_chord(c, 0, 57, 60, 64);
-    ww_chord(c, 8, 57, 60, 64);
+    ww_sound(c, 0 /* ANALOG */, 3 /* PWM STR */);
+    c->p[P_LEVEL] = 72;
+    c->p[P_SGATE] = 38;             /* short stab */
+    ww_chord(c, 4, 57, 60, 64);
+    ww_chord(c, 12, 57, 60, 64);
 
-    /* T4 lead: live only, every key snapped into A minor pentatonic */
+    /* T4 lead: live only, every key snapped into A minor pentatonic; fat unison saw */
     l = &trk[3];
-    ww_sound(l, 0 /* ANALOG */, 0);
-    l->p[P_LEVEL] = 90;
+    ww_sound(l, 0 /* ANALOG */, 0 /* SAW LEAD */);
+    l->p[P_LEVEL] = 118;
+    l->p[P_VOICE] = V_UNISON;
+    l->p[P_DETUNE] = 34;            /* unison spread: thick */
+    l->p[P_E4] = 108;               /* CUT: bright */
+    l->p[P_E5] = 22;                /* RES */
+    l->p[P_E6] = 18;                /* DRV: a little grit */
+    l->p[P_CHOR] = 45;
+    l->p[P_DLY] = 40;
+    l->p[P_REV] = 26;
+    l->p[P_GLIDE] = 6;
     l->p[P_ROOT] = 9;               /* A */
     l->p[P_SCALE] = 6;              /* MPEN */
     l->p[P_QUANT] = QN_SNAP;        /* every key rounds into the scale */
     l->p[P_TRANS] = 0;
 
-    song.g[G_BPM] = 120;
+    song.g[G_BPM] = 128;
     song.g[G_SWING] = 0;
     song.g[G_CLOCK] = 0;
     song.sel = WW_LEAD_TRK;
@@ -154,5 +181,95 @@ static void ww_boot(void)
 {
     ww_apply_pack(0);
 }
+
+#ifndef WILLWARE_NO_UI
+/* ---------------------------------------------------------------- kid UI ---
+ * A full-screen picture screen replaces the normal page while ww_mode is on.
+ * No reading required: two big tiles (pack, lead), a transport shape, and four
+ * coloured macro bars. The keys always play the lead; K1-K4 are safe macros. */
+
+static uint8_t ww_mode = 1;
+
+static const uint16_t ww_macro_param[4] = { P_E4, P_E5, P_DLY, P_REV };
+static const char *const ww_macro_name[4] = { "BRIGHT", "WOBBLE", "ECHO", "SPACE" };
+static const int16_t ww_macro_lo[4] = { 30, 0, 0, 0 };
+static const int16_t ww_macro_hi[4] = { 120, 110, 90, 80 };
+
+static int ww_ui_on(void) { return ww_mode; }
+
+static void ww_ui_macro(uint32_t k, int32_t s)
+{
+    int16_t *vp = &trk[WW_LEAD_TRK].p[ww_macro_param[k]];
+    int32_t v = *vp + s * 3;
+    if (v < ww_macro_lo[k])
+        v = ww_macro_lo[k];
+    if (v > ww_macro_hi[k])
+        v = ww_macro_hi[k];
+    *vp = (int16_t)v;
+}
+
+static int ww_ui_draw(void)
+{
+    uint32_t k;
+    if (!ww_mode)
+        return 0;
+    song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
+
+    lcd_fill(0, 0, 240, 240, T_BG);
+
+    /* title + transport shape (triangle = play, two bars = stop) */
+    cv_begin(240, 30, T_BG);
+    cv_text(8, 4, &AF_M, "WILLWARE", T_TEXT);
+    if (song.playing) {
+        cv_rect(206, 7, 8, 16, T_ACCENT);
+        cv_rect(218, 7, 8, 16, T_ACCENT);
+    } else {
+        cv_line_t(206, 5, 206, 25, T_ACCENT, 3);
+        cv_line_t(206, 5, 223, 15, T_ACCENT, 3);
+        cv_line_t(206, 25, 223, 15, T_ACCENT, 3);
+    }
+    cv_blit(0, 0);
+
+    /* pack tile */
+    cv_begin(224, 52, T_BG);
+    cv_rrect(0, 0, 224, 52, 10, T_SURF, T_BG);
+    cv_text(12, 6, &AF_S, "PACK", T_MID);
+    cv_text(12, 22, &AF_M, "TECHNO", T_TEXT);
+    cv_blit(8, 38);
+
+    /* lead tile (active: accent frame) */
+    cv_begin(224, 52, T_BG);
+    cv_rrect(0, 0, 224, 52, 10, T_TINT, T_BG);
+    cv_frame(1, 1, 222, 50, T_ACCENT);
+    cv_text(12, 6, &AF_S, "LEAD", T_MID);
+    cv_text(12, 22, &AF_M, "SAW", T_TEXT);
+    cv_blit(8, 96);
+
+    /* four macro bars: value -> filled height */
+    cv_begin(224, 78, T_BG);
+    for (k = 0; k < 4u; k++) {
+        int32_t v = trk[WW_LEAD_TRK].p[ww_macro_param[k]];
+        int32_t lo = ww_macro_lo[k], hi = ww_macro_hi[k], h = 44, fill;
+        int32_t x = (int32_t)k * 56;
+        uint16_t col = k == 0 ? T_THEME : k == 1 ? T_ACCENT : k == 2 ? T_KEY : T_SEL;
+        if (v < lo)
+            v = lo;
+        if (v > hi)
+            v = hi;
+        fill = (v - lo) * h / (hi - lo);
+        cv_text(x + 4, 0, &AF_S, ww_macro_name[k], T_MID);
+        cv_rrect(x + 4, 14, 44, h + 8, 6, T_RAISE, T_BG);
+        if (fill > 0)
+            cv_rect(x + 8, 18 + (h - fill), 36, fill, col);
+    }
+    cv_blit(8, 156);
+    return 1;
+}
+#else
+/* host UI tests: no screen, no macros */
+static int ww_ui_on(void) { return 0; }
+static int ww_ui_draw(void) { return 0; }
+static void ww_ui_macro(uint32_t k, int32_t s) { (void)k; (void)s; }
+#endif /* WILLWARE_NO_UI */
 
 #endif /* WILLWARE_OFF */

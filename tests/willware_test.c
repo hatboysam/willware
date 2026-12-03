@@ -7,6 +7,7 @@
 #define main hostsim_main
 #include "hostsim.c"
 #undef main
+#define WILLWARE_NO_UI 1
 #include "../firmware/src/willware.c"
 
 static int in_scale(const track_t *t, int n)
@@ -38,7 +39,7 @@ int main(void)
         }
         assert(nd >= 4 && nb >= 4 && nc >= 2);
     }
-    assert(trk[1].step[0].n == 1 && trk[2].step[0].n == 3);
+    assert(trk[1].step[2].n == 1 && trk[2].step[4].n == 3);
 
     /* the lead is selected and every one of the 27 keys lands in scale */
     assert(song.sel == WW_LEAD_TRK);
@@ -49,7 +50,7 @@ int main(void)
     }
 
     /* tempo and per-track lengths are set */
-    assert(song.g[G_BPM] == 120);
+    assert(song.g[G_BPM] == 128);
     assert(trk[0].p[P_SLEN] == 16 && trk[3].p[P_SLEN] == 16);
 
     printf("willware pack 0: 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");

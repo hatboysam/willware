@@ -132,12 +132,14 @@ Work breakdown (each verifiable in the fast loop + emu):
   `tests/willware_test.c` (in `quick.sh` smoke): 3 auto tracks non-empty, lead
   empty, 27/27 keys in scale, lead selected. Emu: auto-only peak 10811; with
   keys peak 10840 (`build/emu_smoke/willware_playing.png`, track 4 SAW LEAD).
-- **M1.2 Kid UI.** Full-screen picture page: pack picker (1), lead picker,
-  PLAY/STOP, 4 macro knob cards; no reading. Full-screen branch in
-  `ui_draw_page()` + input branch in `ui_input()` (see recon notes); escape
-  combo back to the normal Felucca UI.
-- **M1.3 Four safe macros.** K1–K4 map to clamped ranges of lead-track params
-  (e.g. cutoff / resonance / delay / reverb), never silent or harsh.
+- **M1.2 Kid UI — DONE (first pass).** Full-screen screen drawn by `ww_ui_draw()`
+  (in `willware.c`), called from `ui_draw_page()` before the normal page:
+  WILLWARE title, play/stop shape, PACK tile, active LEAD tile, four macro bars.
+  `ui_input()` masks page buttons in kid mode (only PLAY/REC/OCT reach the page
+  logic) and forces keys to the lead. Emu: `build/emu_smoke/willware_kid_ui.png`,
+  `willware_kid_playing.png`. Escape back to normal UI still TODO (next).
+- **M1.3 Four safe macros — DONE.** K1–K4 -> lead `P_E4` CUT, `P_E5` RES, `P_DLY`,
+  `P_REV`, clamped to safe ranges (`ww_macro_lo/hi`); bars mirror values.
 - **M1.4 Persistence.** Last pack/lead remembered across reboot (settings or
   autosave field), not overwritten by `ww_boot` on every start.
 - **M1.5 Kid-proxy acceptance.** Scripted 60 s mash in emu: audio never

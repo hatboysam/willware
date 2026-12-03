@@ -1610,6 +1610,7 @@ static void style_apply(void)
 }
 
 static void ui_draw_page(uint32_t counting);
+static int ww_ui_draw(void);                  /* willware.c: the kid screen (0 = not in kid mode) */
 static void ui_draw(void)
 {
     static uint8_t counting;
@@ -1667,6 +1668,10 @@ static void ui_draw_page(uint32_t counting)
             ui.hot_t--;
         if (ui.bpm_t)
             ui.bpm_t--;
+        ui.force = 0;
+        return;
+    }
+    if (ww_ui_draw()) {                                 /* Willware kid screen replaces the normal page */
         ui.force = 0;
         return;
     }
