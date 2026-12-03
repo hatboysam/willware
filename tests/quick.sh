@@ -34,6 +34,8 @@ for t in "$@"; do
         run "keys/buttons/encoders" "$OUT/input_test"
         $CC -o "$OUT/midi_uart_test" tests/midi_uart_test.c
         run "TRS MIDI parser" "$OUT/midi_uart_test"
+        $CC -o "$OUT/willware_test" tests/willware_test.c -lm
+        run "Willware pack: 3 auto tracks + live scale-locked lead" "$OUT/willware_test"
         ;;
     *)
         $CC -Ibuild/gen -Ifirmware/src -o "$OUT/$t" "tests/$t.c" -lm

@@ -123,6 +123,26 @@ Accept: edit → rebuild → re-verify loop proven. MVP may start.
 
 One style, one pack, 3 auto + 1 lead. Everything else is a non-goal.
 
+Work breakdown (each verifiable in the fast loop + emu):
+
+- **M1.1 Content pack — DONE.** `firmware/src/willware.c` (`ww_apply_pack`,
+  `ww_boot` called from `main.c` after `autosave_boot`). Pack 0 "Techno" in
+  A minor / 120 BPM: T1 DRUM (kick/clap/hats), T2 bass, T3 chords auto-loop;
+  T4 lead live-only, `QNT SNAP` + `MPEN` so all 27 keys are in key.
+  `tests/willware_test.c` (in `quick.sh` smoke): 3 auto tracks non-empty, lead
+  empty, 27/27 keys in scale, lead selected. Emu: auto-only peak 10811; with
+  keys peak 10840 (`build/emu_smoke/willware_playing.png`, track 4 SAW LEAD).
+- **M1.2 Kid UI.** Full-screen picture page: pack picker (1), lead picker,
+  PLAY/STOP, 4 macro knob cards; no reading. Full-screen branch in
+  `ui_draw_page()` + input branch in `ui_input()` (see recon notes); escape
+  combo back to the normal Felucca UI.
+- **M1.3 Four safe macros.** K1–K4 map to clamped ranges of lead-track params
+  (e.g. cutoff / resonance / delay / reverb), never silent or harsh.
+- **M1.4 Persistence.** Last pack/lead remembered across reboot (settings or
+  autosave field), not overwritten by `ww_boot` on every start.
+- **M1.5 Kid-proxy acceptance.** Scripted 60 s mash in emu: audio never
+  silent/clipped/hung; lead in-scale; UI returns to playing; reboot restores.
+
 ### Scope
 
 - **Content:** 1 style (e.g. Techno), 1 preset pack: drums / bass / chords (auto-loop)

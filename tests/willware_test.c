@@ -1,0 +1,57 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Willware content pack: structure + lead scale-lock, host-side (no hardware).
+ */
+#include <assert.h>
+#include <stdio.h>
+
+#define main hostsim_main
+#include "hostsim.c"
+#undef main
+#include "../firmware/src/willware.c"
+
+static int in_scale(const track_t *t, int n)
+{
+    /* MPEN mask, as seq.c SCALE_MASK[6] */
+    static const uint16_t mask = (1 << 0) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 10);
+    return (mask >> ((n - t->p[P_ROOT] + 120) % 12)) & 1;
+}
+
+int main(void)
+{
+    uint32_t k;
+    ww_apply_pack(0);
+
+    /* 4 tracks: drums / bass / chords auto, lead live */
+    assert(trk[0].eng_req == ENGI_DRUM);
+    assert(trk[1].eng_req == 0);
+    assert(trk[2].eng_req == 0);
+    assert(trk[3].eng_req == 0);
+
+    /* the three auto tracks have notes; the lead has none (live only) */
+    {
+        int nd = 0, nb = 0, nc = 0;
+        for (uint32_t s = 0; s < NSTEP; s++) {
+            if (trk[0].step[s].hit) nd++;
+            if (trk[1].step[s].n) nb++;
+            if (trk[2].step[s].n) nc++;
+            assert(trk[3].step[s].n == 0 && trk[3].step[s].hit == 0);
+        }
+        assert(nd >= 4 && nb >= 4 && nc >= 2);
+    }
+    assert(trk[1].step[0].n == 1 && trk[2].step[0].n == 3);
+
+    /* the lead is selected and every one of the 27 keys lands in scale */
+    assert(song.sel == WW_LEAD_TRK);
+    assert(trk[3].p[P_QUANT] == QN_SNAP);
+    for (k = 0; k < 27u; k++) {
+        int n = (int)kb_map(&trk[3], k);
+        assert(in_scale(&trk[3], n));
+    }
+
+    /* tempo and per-track lengths are set */
+    assert(song.g[G_BPM] == 120);
+    assert(trk[0].p[P_SLEN] == 16 && trk[3].p[P_SLEN] == 16);
+
+    printf("willware pack 0: 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
+    return 0;
+}
