@@ -53,6 +53,14 @@ int main(void)
     assert(song.g[G_BPM] == 128);
     assert(trk[0].p[P_SLEN] == 16 && trk[3].p[P_SLEN] == 16);
 
-    printf("willware pack 0: 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
+    /* non-electronic pack: SAMBA, slower, acoustic lead from its own list */
+    ww_apply_pack(2);
+    assert(song.g[G_BPM] == 100);
+    assert(trk[3].preset == ww_packs[2].leads[ww_packs[2].def]);
+    assert(trk[3].p[P_VOICE] == V_POLY);
+    for (k = 0; k < 27u; k++)
+        assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
+
+    printf("willware: packs 0..2, 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
     return 0;
 }

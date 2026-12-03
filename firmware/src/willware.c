@@ -9,9 +9,23 @@
 #ifndef WILLWARE_OFF
 
 #define WW_LEAD_TRK 3
-#define WW_NPACK 2
+/* each pack: name, tempo, its own genre-appropriate lead voices (ANALOG preset
+ * indices) and which of them is the default. Leads cycle only within the pack. */
+#define WW_LEADS_MAX 4
+typedef struct {
+    const char *name;
+    uint8_t bpm;
+    uint8_t nleads;
+    uint8_t leads[WW_LEADS_MAX];
+    uint8_t def;
+} ww_packdef_t;
+static const ww_packdef_t ww_packs[] = {
+    { "TECHNO", 128, 4, { 0 /*SAW LEAD*/, 4 /*ACID*/, 6 /*RAVE*/, 8 /*PLUCK*/ }, 0 },
+    { "HOUSE",  122, 4, { 0 /*SAW LEAD*/, 5 /*SINE KEY*/, 3 /*PWM STR*/, 8 /*PLUCK*/ }, 0 },
+    { "SAMBA",  100, 4, { 8 /*PLUCK*/, 5 /*SINE KEY*/, 11 /*STRINGS*/, 9 /*BRASS*/ }, 0 },
+};
+#define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
-static const char *const ww_pack_name[WW_NPACK] = { "TECHNO", "HOUSE" };
 
 /* clear a track's 64 steps without memset (host + firmware safe) */
 static void ww_clear_steps(track_t *t)
@@ -131,63 +145,73 @@ static void ww_apply_pack(uint8_t pack)
     d->p[P_LN5] = 90;
     d->p[P_LN6] = 70;
     d->p[P_LN7] = 90;
-    ww_hits(d, 0, 0x1);   ww_hits(d, 4, 0x1);   ww_hits(d, 8, 0x1);   ww_hits(d, 12, 0x1);
-    ww_hits(d, 4, 0x5);   ww_hits(d, 12, 0x5);                      /* + clap on 2 & 4 */
-    ww_hits(d, 2, 0x10);  ww_hits(d, 6, 0x10);  ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10); /* open hat offbeats */
-    ww_hits(d, 1, 0x8);   ww_hits(d, 3, 0x8);   ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
-    ww_hits(d, 9, 0x8);   ww_hits(d, 11, 0x8);  ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
-
-    /* T2 bass + T3 chords: the groove varies per pack */
+    /* per-pack groove: drums, bass, chords */
     b = &trk[1];
     c = &trk[2];
-    if (ww_pack == 0) {             /* TECHNO: offbeat acid bass, stabs on the beats */
-        ww_sound(b, 0 /* ANALOG */, 4 /* ACID */);
-        b->p[P_LEVEL] = 104;
-        b->p[P_E4] = 68;            /* CUT */
-        b->p[P_E5] = 100;           /* RES */
-        b->p[P_E6] = 28;            /* DRV */
-        b->p[P_GLIDE] = 8;
+    if (ww_pack == 0) {             /* TECHNO: 4-floor, offbeat acid bass, beat stabs */
+        ww_hits(d, 0, 0x1);  ww_hits(d, 4, 0x1);  ww_hits(d, 8, 0x1);  ww_hits(d, 12, 0x1);
+        ww_hits(d, 4, 0x5);  ww_hits(d, 12, 0x5);
+        ww_hits(d, 2, 0x10); ww_hits(d, 6, 0x10); ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10);
+        ww_hits(d, 1, 0x8);  ww_hits(d, 3, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
+        ww_hits(d, 9, 0x8);  ww_hits(d, 11, 0x8); ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
+        ww_sound(b, 0, 4 /* ACID */);
+        b->p[P_LEVEL] = 104; b->p[P_E4] = 68; b->p[P_E5] = 100; b->p[P_E6] = 28; b->p[P_GLIDE] = 8;
         ww_note1(b, 2, 45); ww_note1(b, 6, 45); ww_note1(b, 10, 45); ww_note1(b, 14, 57);
         ww_sound(c, 0, 3 /* PWM STR */);
-        c->p[P_LEVEL] = 72;
-        c->p[P_SGATE] = 38;
-        ww_chord(c, 4, 57, 60, 64);
-        ww_chord(c, 12, 57, 60, 64);
-        song.g[G_BPM] = 128;
-    } else {                        /* HOUSE: bass on the beats, offbeat chord stabs */
+        c->p[P_LEVEL] = 72; c->p[P_SGATE] = 38;
+        ww_chord(c, 4, 57, 60, 64); ww_chord(c, 12, 57, 60, 64);
+    } else if (ww_pack == 1) {      /* HOUSE: bass on beats, offbeat chord stabs */
+        ww_hits(d, 0, 0x1);  ww_hits(d, 4, 0x1);  ww_hits(d, 8, 0x1);  ww_hits(d, 12, 0x1);
+        ww_hits(d, 4, 0x5);  ww_hits(d, 12, 0x5);
+        ww_hits(d, 2, 0x10); ww_hits(d, 6, 0x10); ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10);
+        ww_hits(d, 1, 0x8);  ww_hits(d, 3, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
+        ww_hits(d, 9, 0x8);  ww_hits(d, 11, 0x8); ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
         ww_sound(b, 0, 2 /* SQR BASS */);
-        b->p[P_LEVEL] = 102;
-        b->p[P_E4] = 58;
-        b->p[P_E5] = 40;
+        b->p[P_LEVEL] = 102; b->p[P_E4] = 58; b->p[P_E5] = 40;
         ww_note1(b, 0, 45); ww_note1(b, 4, 45); ww_note1(b, 8, 48); ww_note1(b, 12, 43);
         ww_sound(c, 0, 3 /* PWM STR */);
-        c->p[P_LEVEL] = 76;
-        c->p[P_SGATE] = 34;
-        ww_chord(c, 2, 57, 60, 64);
-        ww_chord(c, 6, 57, 60, 64);
-        ww_chord(c, 10, 57, 60, 64);
-        ww_chord(c, 14, 57, 60, 64);
-        song.g[G_BPM] = 122;
+        c->p[P_LEVEL] = 76; c->p[P_SGATE] = 34;
+        ww_chord(c, 2, 57, 60, 64); ww_chord(c, 6, 57, 60, 64);
+        ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 57, 60, 64);
+    } else {                        /* SAMBA: acoustic percussion + plucked chords, no synths */
+        d->p[P_LN0] = 120; d->p[P_LN2] = 0; d->p[P_LN3] = 60;
+        d->p[P_LN4] = 40;  d->p[P_LN5] = 95; d->p[P_LN6] = 90;
+        ww_hits(d, 0, 0x1);  ww_hits(d, 8, 0x1);                       /* kick 1 & 3 */
+        ww_hits(d, 3, 0x40); ww_hits(d, 6, 0x40); ww_hits(d, 11, 0x40); /* rim syncopation */
+        ww_hits(d, 2, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 9, 0x8);
+        ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
+        ww_hits(d, 4, 0x20); ww_hits(d, 12, 0x20);                     /* toms */
+        ww_sound(b, 0, 5 /* SINE KEY */);                              /* mellow upright bass */
+        b->p[P_LEVEL] = 100; b->p[P_E4] = 70; b->p[P_E5] = 10;
+        ww_note1(b, 0, 45); ww_note1(b, 4, 48); ww_note1(b, 8, 45); ww_note1(b, 12, 43);
+        ww_sound(c, 0, 8 /* PLUCK */);                                 /* nylon-guitar feel */
+        c->p[P_LEVEL] = 78; c->p[P_SGATE] = 70;
+        ww_chord(c, 2, 57, 60, 64); ww_chord(c, 6, 57, 60, 64);
+        ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 57, 60, 64);
     }
 
-    /* T4 lead: live only, every key snapped into A minor pentatonic; fat unison saw */
+    /* T4 lead: live, scale-locked, voice from the pack's own genre list */
     l = &trk[3];
-    ww_sound(l, 0 /* ANALOG */, 0 /* SAW LEAD */);
+    {
+        const ww_packdef_t *pd = &ww_packs[ww_pack];
+        ww_sound(l, 0, pd->leads[pd->def % pd->nleads]);
+    }
     l->p[P_LEVEL] = 118;
-    l->p[P_VOICE] = V_UNISON;
-    l->p[P_DETUNE] = 34;            /* unison spread: thick */
-    l->p[P_E4] = 108;               /* CUT: bright */
-    l->p[P_E5] = 22;                /* RES */
-    l->p[P_E6] = 18;                /* DRV: a little grit */
-    l->p[P_CHOR] = 45;
-    l->p[P_DLY] = 40;
-    l->p[P_REV] = 26;
-    l->p[P_GLIDE] = 6;
+    if (ww_pack != 2) {             /* electronic: fat unison saw */
+        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 34;
+        l->p[P_E4] = 108; l->p[P_E5] = 22; l->p[P_E6] = 18;
+        l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
+    } else {                        /* acoustic: clean and airy */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
+        l->p[P_E4] = 96; l->p[P_E5] = 12; l->p[P_E6] = 0;
+        l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
+    }
     l->p[P_ROOT] = 9;               /* A */
     l->p[P_SCALE] = 6;              /* MPEN */
     l->p[P_QUANT] = QN_SNAP;        /* every key rounds into the scale */
     l->p[P_TRANS] = 0;
 
+    song.g[G_BPM] = ww_packs[ww_pack].bpm;
     song.g[G_SWING] = 0;
     song.g[G_CLOCK] = 0;
     song.sel = WW_LEAD_TRK;
@@ -225,43 +249,55 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     *vp = (int16_t)v;
 }
 
-/* PRESETS knob: cycle the lead voice */
+/* PRESETS knob: cycle the lead voice within the current pack's genre list */
 static void ww_ui_lead_step(int32_t s)
 {
     track_t *t = &trk[WW_LEAD_TRK];
-    const engine_t *e = ENGINES[eng_idx(t->eng_req)];
-    int32_t p;
-    if (!e->npresets)
-        return;
-    p = (int32_t)t->preset + (s > 0 ? 1 : -1);
-    if (p < 0)
-        p = (int32_t)e->npresets - 1;
-    if (p >= (int32_t)e->npresets)
-        p = 0;
-    apply_preset_to(t, (uint32_t)p);
+    const ww_packdef_t *pd = &ww_packs[ww_pack];
+    int32_t i, cur = 0, n = s > 0 ? s : -s, d = s > 0 ? 1 : -1;
+    for (i = 0; i < (int32_t)pd->nleads; i++)
+        if (pd->leads[i] == t->preset) {
+            cur = i;
+            break;
+        }
+    for (; n > 0; n--)
+        cur = (cur + d + (int32_t)pd->nleads) % (int32_t)pd->nleads;
+    apply_preset_to(t, pd->leads[cur]);
 }
 
 /* ALGORITHM knob: cycle packs */
 static void ww_ui_pack_step(int32_t s)
 {
-    int32_t p = (int32_t)ww_pack + (s > 0 ? 1 : -1);
-    if (p < 0)
-        p = WW_NPACK - 1;
-    if (p >= WW_NPACK)
-        p = 0;
-    ww_apply_pack((uint8_t)p);
+    int32_t n = s > 0 ? s : -s, d = s > 0 ? 1 : -1;
+    for (; n > 0; n--) {
+        int32_t p = (int32_t)ww_pack + d;
+        if (p < 0)
+            p = WW_NPACK - 1;
+        if (p >= WW_NPACK)
+            p = 0;
+        ww_apply_pack((uint8_t)p);
+    }
 }
 
 /* the animated buddy: bobs and mouths on the beat, blinks, sleeps when stopped.
  * Drawn into its own region only, so the static chrome is never repainted. */
-static void ww_draw_char(int32_t bob, int32_t mouth, int32_t eyeh)
+static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, int32_t eyeh,
+                         int32_t dot, uint8_t playing)
 {
+    int32_t i;
     cv_begin(160, 100, T_BG);
-    cv_rrect(30, 8 + bob, 100, 76, 26, T_THEME, T_BG);      /* body */
-    cv_rect(78, 2 + bob, 4, 8, T_ACCENT);                   /* antenna */
-    cv_rect(62, 36 + bob, 10, eyeh, T_INK);                 /* eyes */
-    cv_rect(88, 36 + bob, 10, eyeh, T_INK);
-    cv_rect(70, 66 + bob, 20, mouth, T_INK);                /* mouth */
+    /* four beat dots (light up in sequence while playing) */
+    for (i = 0; i < 4; i++)
+        cv_rect(50 + i * 16, 92, 8, 6, (playing && i == dot) ? T_ACCENT : T_DIM);
+    /* arms (raise on the beat) */
+    cv_rect(18, 42 + arm + bob, 12, 18, T_THEME);
+    cv_rect(130, 42 + arm + bob, 12, 18, T_THEME);
+    /* body (sways side to side) */
+    cv_rrect(30 + sway, 8 + bob, 100, 76, 26, T_THEME, T_BG);
+    cv_rect(78 + sway, 2 + bob, 4, 8, T_ACCENT);            /* antenna */
+    cv_rect(62 + sway, 36 + bob, 10, eyeh, T_INK);          /* eyes */
+    cv_rect(88 + sway, 36 + bob, 10, eyeh, T_INK);
+    cv_rect(70 + sway, 66 + bob, 20, mouth, T_INK);         /* mouth */
     cv_blit(40, 34);
 }
 
@@ -287,7 +323,7 @@ static void ww_draw_static(void)
     cv_begin(108, 34, T_BG);
     cv_rrect(0, 0, 108, 34, 8, T_SURF, T_BG);
     cv_text(8, 4, &AF_S, "PACK", T_MID);
-    cv_text(8, 16, &AF_S, ww_pack_name[ww_pack], T_TEXT);
+    cv_text(8, 16, &AF_S, ww_packs[ww_pack].name, T_TEXT);
     cv_blit(8, 140);
     cv_begin(108, 34, T_BG);
     cv_rrect(0, 0, 108, 34, 8, T_TINT, T_BG);
@@ -357,16 +393,23 @@ static int ww_ui_draw(void)
     blink = ((fm1_ms / 90u) % 43u) < 2u;
     {
         int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
+        int32_t sway = 0, arm = 0, dot = 0;
+        if (song.playing && beat) {
+            sway = (ph < beat / 2u) ? -3 : 3;       /* side-to-side sway */
+            arm = (ph < beat / 5u) ? -8 : 0;        /* arms raise on the beat */
+            dot = (int32_t)((fm1_ms % beat) * 4u / beat);
+        }
         if (keys) {                     /* a key is down: wide eyes, big grin, hop */
             eyeh = 20;
             mouth = 13;
             bob -= 4;
         }
-        csig = (uint32_t)(bob + 20) * 1000u + (uint32_t)mouth * 40u + (uint32_t)eyeh +
-               (keys ? 100000u : 0u) + (song.playing ? 200000u : 0u);
+        csig = (uint32_t)(bob + 20) * 10000u + (uint32_t)(sway + 4) * 1000u +
+               (uint32_t)(arm + 8) * 100u + (uint32_t)mouth * 10u + (uint32_t)eyeh + (uint32_t)dot * 500u +
+               (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
         if (csig != ww_csig) {
             ww_csig = csig;
-            ww_draw_char(bob, mouth, eyeh);
+            ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing);
         }
     }
     return 1;
