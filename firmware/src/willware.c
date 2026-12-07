@@ -438,7 +438,7 @@ static void ww_draw_static(void)
     cv_rrect(0, 0, 108, 34, 8, T_SURF, T_BG);
     cv_text(8, 4, &AF_S, "PACK", T_MID);
     cv_text(8, 16, &AF_S, ww_packs[ww_pack].name, T_TEXT);
-    cv_blit(8, 140);
+    cv_blit(8, 148);
     cv_begin(108, 34, T_BG);
     cv_rrect(0, 0, 108, 34, 8, T_TINT, T_BG);
     cv_frame(1, 1, 106, 32, T_ACCENT);
@@ -448,7 +448,7 @@ static void ww_draw_static(void)
         const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
         cv_text(8, 16, &AF_S, ln, T_TEXT);
     }
-    cv_blit(124, 140);
+    cv_blit(124, 148);
 
     /* four macro "buttons": a coloured dot and its name (no levels shown) */
     cv_begin(240, 44, T_BG);
@@ -463,7 +463,119 @@ static void ww_draw_static(void)
             cv_text(x, 26, &AF_S, m[k].name, T_MID);
         }
     }
-    cv_blit(0, 182);
+    cv_blit(0, 190);
+}
+
+/* triangle wave in -amp..+amp over period ms */
+static int32_t ww_wave(uint32_t t, uint32_t period, int32_t amp)
+{
+    uint32_t p;
+    int32_t half, v;
+    if (period < 2u)
+        return 0;
+    p = t % period;
+    half = (int32_t)(period / 2u);
+    v = (int32_t)(p < (uint32_t)half ? p : period - p);        /* 0..half */
+    return (v * 2 - half) * amp / half;
+}
+
+/* PLUCK: a guitar, strings waving, notes floating up while you play.
+ * Canvas 200x118 at (20,26). */
+static void ww_draw_guitar(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
+{
+    int32_t i, y;
+    int32_t amp = keys ? 3 : (playing ? 1 : 0);
+    cv_begin(200, 118, T_BG);
+    /* stars? no: a stage glow */
+    cv_rrect(30 + sway, 84, 140, 30, 14, T_TINT, T_BG);
+    /* body: lower + upper bout */
+    cv_rrect(50 + sway, 44 + bob, 100, 66, 28, T_THEME, T_BG);
+    cv_rrect(64 + sway, 20 + bob, 72, 50, 22, T_THEME, T_BG);
+    /* sound hole (dark, round) */
+    cv_rrect(86 + sway, 62 + bob, 28, 22, 11, T_BG, T_THEME);
+    /* neck + headstock */
+    cv_rect(93 + sway, 0, 14, 34 + bob, T_RAISE);
+    cv_rrect(90 + sway, 0, 20, 12, 4, T_RAISE, T_BG);
+    cv_rect(86 + sway, 3, 4, 4, T_TEXT);                       /* pegs */
+    cv_rect(110 + sway, 3, 4, 4, T_TEXT);
+    cv_rect(93 + sway, 12, 14, 2, T_DIM);                      /* frets */
+    cv_rect(93 + sway, 22, 14, 2, T_DIM);
+    /* four strings, waving with the note/beat */
+    for (i = 0; i < 4; i++) {
+        int32_t sx = 94 + sway + i * 4;
+        for (y = 10; y < 108; y += 4) {
+            int32_t off = ww_wave(t + (uint32_t)(y * 3) + (uint32_t)(i * 37), 16u, amp);
+            cv_rect(sx + off, y + bob, 1, 4, T_TEXT);
+        }
+    }
+    /* a strum spark on the beat */
+    if (playing)
+        cv_rect(40 + sway, 76 + bob, 8, 8, T_ACCENT);
+    /* notes floating up while a key is held */
+    if (keys) {
+        for (i = 0; i < 3; i++) {
+            uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 16u;
+            int32_t ny = 44 - (int32_t)q * 4;
+            int32_t nx = 150 + i * 12;
+            if (ny > 2) {
+                cv_rect(nx, ny, 7, 5, T_ACCENT);
+                cv_rect(nx + 6, ny - 11, 2, 13, T_ACCENT);
+            }
+        }
+    }
+    cv_blit(20, 26);
+}
+
+/* SAW LEAD: a UFO hovering over a scrolling starfield; it beams while you
+ * play, dome lights blinking to the beat. Canvas 200x118 at (20,26). */
+static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
+{
+    int32_t i;
+    uint32_t ph = t / 90u;
+    int32_t uc = 100 + sway, uy = 46 + bob;
+    static const uint8_t SX[12] = { 10, 45, 78, 120, 150, 184, 30, 95, 165, 60, 135, 200 };
+    static const uint8_t SY[12] = { 8, 60, 24, 96, 14, 70, 96, 40, 108, 20, 84, 50 };
+    cv_begin(200, 118, T_BG);
+    /* scrolling stars */
+    for (i = 0; i < 12; i++) {
+        int32_t sx = (int32_t)((SX[i] + ph * 3u) % 200u);
+        cv_rect(sx, SY[i], (i % 4) ? 2 : 3, (i % 4) ? 2 : 3, (i % 3) ? T_DIM : T_TEXT);
+    }
+    /* beam while keys are held */
+    if (keys) {
+        for (i = 0; i < 34; i++) {
+            int32_t w = 8 + i * 2;
+            cv_rect(uc - w, uy + 26 + i * 2, w * 2, 2, T_TINT);
+        }
+    }
+    /* saucer + dome */
+    cv_rrect(uc - 72, uy + 4, 144, 30, 15, T_RAISE, T_BG);
+    cv_rrect(uc - 40, uy - 16, 80, 30, 15, T_THEME, T_BG);
+    cv_rect(uc - 14, uy - 4, 8, 10, T_INK);                    /* alien eyes */
+    cv_rect(uc + 6, uy - 4, 8, 10, T_INK);
+    /* antenna */
+    cv_rect(uc - 1, uy - 26, 3, 12, T_ACCENT);
+    cv_rect(uc - 4, uy - 30, 9, 5, T_ACCENT);
+    /* rim lights blinking to the beat */
+    for (i = 0; i < 7; i++) {
+        int32_t lx = uc - 60 + i * 20;
+        uint16_t c = ((ph + (uint32_t)i) % 3u == 0u) ? (i % 2 ? T_ACCENT : T_KEY) : T_DIM;
+        cv_rect(lx, uy + 26, 8, 5, c);
+    }
+    /* notes riding the beam */
+    if (keys) {
+        for (i = 0; i < 3; i++) {
+            uint32_t q = ((t / 60u) + (uint32_t)i * 6u) % 14u;
+            int32_t ny = 108 - (int32_t)q * 5;
+            int32_t nx = uc - 20 + i * 18;
+            if (ny > uy + 30) {
+                cv_rect(nx, ny, 6, 4, T_ACCENT);
+                cv_rect(nx + 5, ny - 9, 2, 11, T_ACCENT);
+            }
+        }
+    }
+    (void)playing;
+    cv_blit(20, 26);
 }
 
 /* full-screen takeover while a knob turns. Drawn straight on the panel
@@ -584,6 +696,8 @@ static int ww_ui_draw(void)
     {
         int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
         int32_t sway = 0, arm = 0, dot = 0;
+        int32_t pi = trk[WW_LEAD_TRK].preset;
+        uint8_t special = (uint8_t)(pi == 0 || pi == 8);   /* SAW LEAD: UFO, PLUCK: guitar */
         if (song.playing && beat) {
             sway = (ph < beat / 2u) ? -3 : 3;       /* side-to-side sway */
             arm = (ph < beat / 5u) ? -8 : 0;        /* arms raise on the beat */
@@ -594,12 +708,25 @@ static int ww_ui_draw(void)
             mouth = 13;
             bob -= 4;
         }
-        csig = (uint32_t)(bob + 20) * 10000u + (uint32_t)(sway + 4) * 1000u +
-               (uint32_t)(arm + 8) * 100u + (uint32_t)mouth * 10u + (uint32_t)eyeh + (uint32_t)dot * 500u +
-               (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
-        if (csig != ww_csig) {
-            ww_csig = csig;
-            ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing, (uint8_t)keys);
+        if (special) {
+            /* smooth animation: redraw ~30 fps with time in the signature */
+            csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)pi << 12) ^
+                   (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
+            if (csig != ww_csig) {
+                ww_csig = csig;
+                if (pi == 8)
+                    ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+                else
+                    ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+            }
+        } else {
+            csig = (uint32_t)(bob + 20) * 10000u + (uint32_t)(sway + 4) * 1000u +
+                   (uint32_t)(arm + 8) * 100u + (uint32_t)mouth * 10u + (uint32_t)eyeh +
+                   (uint32_t)dot * 500u + (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
+            if (csig != ww_csig) {
+                ww_csig = csig;
+                ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing, (uint8_t)keys);
+            }
         }
     }
     return 1;
