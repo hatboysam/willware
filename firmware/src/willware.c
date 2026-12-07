@@ -9,8 +9,9 @@
 #ifndef WILLWARE_OFF
 
 #define WW_LEAD_TRK 3
-/* each pack: name, tempo, its own genre-appropriate lead voices (ANALOG preset
- * indices) and which of them is the default. Leads cycle only within the pack. */
+/* each pack: name, tempo, its own genre-appropriate lead voices (preset indices
+ * in its lead engine) and which of them is the default. Leads cycle within the
+ * pack; leng is the engine those leads live in (0 = ANALOG, the default). */
 #define WW_LEADS_MAX 4
 typedef struct {
     const char *name;
@@ -18,12 +19,13 @@ typedef struct {
     uint8_t nleads;
     uint8_t leads[WW_LEADS_MAX];
     uint8_t def;
+    uint8_t leng;
 } ww_packdef_t;
 static const ww_packdef_t ww_packs[] = {
     { "TECHNO", 128, 4, { 0 /*SAW LEAD*/, 4 /*ACID*/, 6 /*RAVE*/, 8 /*PLUCK*/ }, 0 },
     { "HOUSE",  122, 4, { 0 /*SAW LEAD*/, 5 /*SINE KEY*/, 3 /*PWM STR*/, 8 /*PLUCK*/ }, 1 },
     { "SAMBA",  100, 4, { 8 /*PLUCK*/, 5 /*SINE KEY*/, 11 /*STRINGS*/, 9 /*BRASS*/ }, 0 },
-    { "ROCK",   112, 4, { 4 /*ACID*/, 9 /*BRASS*/, 6 /*RAVE*/, 0 /*SAW LEAD*/ }, 0 },
+    { "ROCK",   112, 1, { 0 /*SAW LEAD: e-guitar*/ }, 0 },
 };
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
@@ -105,6 +107,36 @@ static void ww_sound(track_t *t, uint32_t eng, uint32_t pi)
     t->p[P_VOICE] = e->presets[pi].mono ? V_LEGATO : V_POLY;
     for (i = 0; i < 4u; i++)
         t->p[P_DIST + i] = (int16_t)(e->presets[pi].fx[i] ? e->presets[pi].fx[i] - 1 : 0);
+}
+
+/* the pack's character on top of a lead preset: voicing, sends, insertion.
+ * The preset keeps its own oscillator/filter so voices stay distinct. */
+static void ww_lead_voice(track_t *l)
+{
+    l->p[P_LEVEL] = 118;
+    if (ww_pack == 0) {             /* TECHNO: fat unison lead */
+        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 30;
+        l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
+    } else if (ww_pack == 1) {      /* HOUSE: smooth poly keys */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 6;
+        l->p[P_CHOR] = 55; l->p[P_DLY] = 35; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
+    } else if (ww_pack == 2) {      /* SAMBA: clean and airy */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
+        l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
+    } else {                        /* ROCK: electric guitar (distorted saw + fuzz) */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
+        l->p[P_CHOR] = 0; l->p[P_DLY] = 22; l->p[P_REV] = 18; l->p[P_GLIDE] = 0;
+        l->p[P_E0] = 0;             /* saw */
+        l->p[P_E4] = 104;           /* bright, cut through */
+        l->p[P_E5] = 26;            /* a little bite */
+        l->p[P_E6] = 96;            /* amp drive */
+        l->p[P_DIST] = 70;          /* overdrive */
+        l->p[P_ITYPE] = 4;          /* FUZZ insert */
+        l->p[P_IA] = 88;            /* DRIVE */
+        l->p[P_IB] = 82;            /* TONE */
+        l->p[P_IC] = 104;           /* LEVEL */
+        l->p[P_IMIX] = 110;
+    }
 }
 
 /* sane, deterministic common parameters for every pack track */
@@ -253,26 +285,9 @@ static void ww_apply_pack(uint8_t pack)
     l = &trk[3];
     {
         const ww_packdef_t *pd = &ww_packs[ww_pack];
-        ww_sound(l, 0, pd->leads[pd->def % pd->nleads]);
+        ww_sound(l, pd->leng, pd->leads[pd->def % pd->nleads]);
     }
-    l->p[P_LEVEL] = 118;
-    /* keep the preset's own WAVE/CUT/RES/DRV: that is its character. Only the
-     * voicing and sends are the pack's. (Forcing the filter flattened them all
-     * into one bright synth and made PLUCK stop sounding plucked.) */
-    if (ww_pack == 0) {             /* TECHNO: fat unison lead */
-        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 30;
-        l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
-    } else if (ww_pack == 1) {      /* HOUSE: smooth poly keys */
-        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 6;
-        l->p[P_CHOR] = 55; l->p[P_DLY] = 35; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
-    } else if (ww_pack == 2) {      /* SAMBA: clean and airy */
-        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
-        l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
-    } else {                        /* ROCK: gritty poly lead */
-        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 10;
-        l->p[P_CHOR] = 20; l->p[P_DLY] = 30; l->p[P_REV] = 22; l->p[P_GLIDE] = 0;
-        l->p[P_E6] = 88;            /* drive for bite */
-    }
+    ww_lead_voice(l);
     l->p[P_ROOT] = 9;               /* A */
     l->p[P_SCALE] = 6;              /* MPEN */
     l->p[P_QUANT] = QN_SNAP;        /* every key rounds into the scale */
@@ -331,7 +346,10 @@ static const ww_macro_t ww_macros[12][4] = {
 
 static const ww_macro_t *ww_lead_macros(void)
 {
+    int32_t eng = trk[WW_LEAD_TRK].eng_req % NENGINES;
     int32_t pi = trk[WW_LEAD_TRK].preset;
+    if (eng == ENGI_PHYS)
+        return ww_macros[8];            /* guitar feel: TWANG / RING / ECHO / SPACE */
     if (pi < 0 || pi >= 12)
         pi = 0;
     return ww_macros[pi];
@@ -422,7 +440,9 @@ static void ww_ui_lead_step(int32_t s)
         }
     for (; n > 0; n--)
         cur = (cur + d + (int32_t)pd->nleads) % (int32_t)pd->nleads;
+    t->eng_req = t->engine = pd->leng;     /* the pack's lead lives in its engine */
     apply_preset_to(t, pd->leads[cur]);
+    ww_lead_voice(t);                      /* keep the pack's character */
     ww_aud_state = 1u;                     /* hear the new voice (ww_ui_draw) */
     ww_aud_t0 = fm1_ms;
 }
@@ -677,6 +697,8 @@ static void ww_draw_static(void)
     {
         const engine_t *le = ENGINES[eng_idx(trk[WW_LEAD_TRK].eng_req)];
         const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
+        if (ww_pack == 3)
+            ln = "E GUITAR";                    /* the rock lead, as the child hears it */
         cv_text(28, 16, &AF_S, ln, WW_WHITE);
     }
     cv_blit(124, 148);
@@ -1027,7 +1049,16 @@ static int ww_ui_draw(void)
         int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
         int32_t sway = 0, arm = 0, dot = 0;
         int32_t pi = trk[WW_LEAD_TRK].preset;
-        uint8_t special = (uint8_t)(pi == 0 || pi == 4 || pi == 5 || pi == 8);   /* SAW: UFO, ACID: truck, SINE KEY: piano, PLUCK: guitar */
+        uint8_t scene = 0xFF;           /* the pack's (or the instrument's) little show */
+        if (ww_pack == 3)
+            scene = 4;                  /* ROCK: bulldozer */
+        else if (pi == 8)
+            scene = 8;                  /* PLUCK: guitar */
+        else if (pi == 5)
+            scene = 5;                  /* SINE KEY: piano */
+        else if (pi == 0)
+            scene = 0;                  /* SAW LEAD: UFO */
+        uint8_t special = (uint8_t)(scene != 0xFF);
         if (song.playing && beat) {
             sway = (ph < beat / 2u) ? -3 : 3;       /* side-to-side sway */
             arm = (ph < beat / 5u) ? -8 : 0;        /* arms raise on the beat */
@@ -1040,15 +1071,15 @@ static int ww_ui_draw(void)
         }
         if (special) {
             /* smooth animation: redraw ~30 fps with time in the signature */
-            csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)pi << 12) ^
+            csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)scene << 12) ^
                    (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
             if (csig != ww_csig) {
                 ww_csig = csig;
-                if (pi == 8)
+                if (scene == 8)
                     ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-                else if (pi == 5)
+                else if (scene == 5)
                     ww_draw_piano(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-                else if (pi == 4)
+                else if (scene == 4)
                     ww_draw_dozer(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
                 else
                     ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
