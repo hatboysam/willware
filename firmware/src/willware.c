@@ -52,7 +52,9 @@ static uint8_t ww_pack;
 #define WW_NEBULA    WW_RGB(46, 24, 68)
 #define WW_PURPLE    WW_RGB(198, 120, 255)
 #define WW_PINK      WW_RGB(255, 120, 170)
+#define WW_TRACK     WW_RGB(52, 56, 78)
 
+#ifndef WILLWARE_NO_UI
 static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 {
     int32_t dy, s;
@@ -64,6 +66,7 @@ static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
         cv_rect(cx - s, cy + dy, 2 * s, 1, c);
     }
 }
+#endif
 
 
 
@@ -330,11 +333,13 @@ static uint8_t ww_shape(void)
 /* full-screen takeover animation while a knob is turned */
 enum { WW_AN_SUN, WW_AN_WOBBLE, WW_AN_ECHO, WW_AN_ROCKET };
 static uint8_t ww_anim_on, ww_anim_kind;
-static uint32_t ww_anim_t0;
+static uint32_t ww_anim_t0, ww_anim_last;
 static int16_t ww_anim_val;
 static uint8_t ww_last_k = 0xFF;
 static uint8_t ww_wob_k = 0xFF;
-static uint32_t ww_wob_t0;
+static uint32_t ww_wob_t0, ww_wob_last;
+static uint8_t ww_aud_state;            /* 0 idle, 1 preview pending, 2 preview sounding */
+static uint32_t ww_aud_t0;
 #define WW_ANIM_MS 800u
 #define WW_REACT_MS 650u
 
@@ -356,19 +361,29 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     const ww_macro_t *m = &ww_lead_macros()[k];
     int16_t *vp = &trk[WW_LEAD_TRK].p[m->param];
     int32_t v = *vp + s * 4;
+    uint32_t now = fm1_ms;
+    uint8_t kind = ww_anim_for(m->param);
     if (v < m->lo)
         v = m->lo;
     if (v > m->hi)
         v = m->hi;
     *vp = (int16_t)v;
-    ww_last_k = (uint8_t)k;
-    ww_wob_k = (uint8_t)k;
-    ww_wob_t0 = fm1_ms;
-    ww_anim_on = 1;
-    ww_anim_kind = ww_anim_for(m->param);
-    ww_anim_t0 = fm1_ms;
+    if ((uint8_t)k != ww_last_k) {      /* move the highlight once per new knob */
+        ww_last_k = (uint8_t)k;
+        ui.force = 1;
+    }
+    if ((uint8_t)k != ww_wob_k) {       /* a new knob: start its pop/wobble */
+        ww_wob_k = (uint8_t)k;
+        ww_wob_t0 = now;
+    }
+    ww_wob_last = now;                  /* keep the wobble alive while turning */
+    if (kind != ww_anim_kind || ww_anim_last == 0u || now - ww_anim_last > 300u) {
+        ww_anim_kind = kind;            /* a new burst: play the reaction once */
+        ww_anim_t0 = now;
+        ww_anim_on = 1;
+    }
+    ww_anim_last = now;
     ww_anim_val = (int16_t)v;
-    ui.force = 1;
 }
 
 /* PRESETS knob: cycle the lead voice within the current pack's genre list */
@@ -385,6 +400,8 @@ static void ww_ui_lead_step(int32_t s)
     for (; n > 0; n--)
         cur = (cur + d + (int32_t)pd->nleads) % (int32_t)pd->nleads;
     apply_preset_to(t, pd->leads[cur]);
+    ww_aud_state = 1u;                     /* hear the new voice (ww_ui_draw) */
+    ww_aud_t0 = fm1_ms;
 }
 
 /* ALGORITHM knob: cycle packs */
@@ -515,6 +532,25 @@ static void ww_knob_icon(int32_t cx, int32_t cy, uint16_t param, uint16_t col)
 }
 
 /* the four knob faces; tilt wobbles the pointer of the knob just turned */
+/* a unit-circle table (22.5° steps, 256 = 1) for the knob gauges */
+static const int16_t WW_C16[16] = { 256, 237, 181, 98, 0, -98, -181, -237,
+                                    -256, -237, -181, -98, 0, 98, 181, 237 };
+static const int16_t WW_S16[16] = { 0, 98, 181, 237, 256, 237, 181, 98,
+                                    0, -98, -181, -237, -256, -237, -181, -98 };
+
+/* sweep an arc from the top clockwise; frac of 64 draws the whole ring */
+static void ww_ring(int32_t cx, int32_t cy, int32_t r, int32_t frac, uint16_t c)
+{
+    int32_t t;
+    for (t = 0; t < frac; t++) {
+        int32_t q = 12 * 256 + (t * 16 * 256) / 64;
+        int32_t seg = (q >> 8) & 15, rem = q & 255;
+        int32_t co = WW_C16[seg] + (((WW_C16[(seg + 1) & 15] - WW_C16[seg]) * rem) >> 8);
+        int32_t si = WW_S16[seg] + (((WW_S16[(seg + 1) & 15] - WW_S16[seg]) * rem) >> 8);
+        cv_rect(cx + (co * r) / 256 - 1, cy + (si * r) / 256 - 1, 2, 2, c);
+    }
+}
+
 static void ww_draw_knobs(int32_t tilt)
 {
     static const uint16_t KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
@@ -525,10 +561,15 @@ static void ww_draw_knobs(int32_t tilt)
         int32_t cx = (int32_t)k * 60 + 30, cy = 15, rr;
         uint32_t we = fm1_ms - ww_wob_t0;
         int32_t grow = (k == ww_wob_k && we < 220u) ? (int32_t)((220u - we) / 55u) : 0;
+        int32_t span = (int32_t)m[k].hi - (int32_t)m[k].lo;
+        int32_t v = trk[WW_LEAD_TRK].p[m[k].param];
+        int32_t f = span > 0 ? ((v - m[k].lo) * 64) / span : 0;
+        if (f < 0) f = 0;
+        if (f > 64) f = 64;
         rr = 12 + grow;
-        if (k == ww_last_k)
-            ww_disc(cx, cy, rr + 3, WW_WHITE);      /* ring on the knob just turned */
+        ww_ring(cx, cy, 14, 64, WW_TRACK);      /* gauge: the full travel */
         ww_disc(cx, cy, rr, KCOL[k]);
+        ww_ring(cx, cy, 14, f, WW_WHITE);       /* gauge: how far it is turned */
         ww_disc(cx - rr / 2, cy - rr / 2, 3, WW_DOME_LT);   /* gloss */
         ww_knob_icon(cx, cy, m[k].param, KCOL[k]);
         cv_rect(cx - 1 + ((k == ww_wob_k) ? tilt : 0), cy - rr + 3, 2, 4, WW_DARK);   /* pointer */
@@ -745,10 +786,19 @@ static int ww_ui_draw(void)
         return 0;
     song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
 
+    /* a lead change previews its new voice once (after the preset's panic settles) */
+    if (ww_aud_state == 1u && fm1_ms - ww_aud_t0 > 30u) {
+        trk_note_on(&trk[WW_LEAD_TRK], 69u, 112u);
+        ww_aud_t0 = fm1_ms;
+        ww_aud_state = 2u;
+    } else if (ww_aud_state == 2u && fm1_ms - ww_aud_t0 > 200u) {
+        trk_note_off(&trk[WW_LEAD_TRK], 69u);
+        ww_aud_state = 0u;
+    }
+
     /* the knob just turned wobbles and pops for a moment */
     if (ww_wob_k < 4u) {
-        uint32_t e = fm1_ms - ww_wob_t0;
-        if (e < 450u) {
+        if (fm1_ms - ww_wob_last < 250u) {      /* still being turned */
             static uint32_t wl;
             uint32_t fb = fm1_ms / 33u;
             if (fb != wl) {
@@ -809,9 +859,7 @@ static int ww_ui_draw(void)
             /* smooth animation: redraw ~30 fps with time in the signature */
             csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)pi << 12) ^
                    (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
-            if (csig
-
- != ww_csig) {
+            if (csig != ww_csig) {
                 ww_csig = csig;
                 if (pi == 8)
                     ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
