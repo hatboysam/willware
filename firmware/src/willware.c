@@ -66,6 +66,8 @@ static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
 }
 
 
+
+
 /* clear a track's 64 steps without memset (host + firmware safe) */
 static void ww_clear_steps(track_t *t)
 {
@@ -331,6 +333,8 @@ static uint8_t ww_anim_on, ww_anim_kind;
 static uint32_t ww_anim_t0;
 static int16_t ww_anim_val;
 static uint8_t ww_last_k = 0xFF;
+static uint8_t ww_wob_k = 0xFF;
+static uint32_t ww_wob_t0;
 #define WW_ANIM_MS 800u
 
 static uint8_t ww_anim_for(uint16_t param)
@@ -357,6 +361,8 @@ static void ww_ui_macro(uint32_t k, int32_t s)
         v = m->hi;
     *vp = (int16_t)v;
     ww_last_k = (uint8_t)k;
+    ww_wob_k = (uint8_t)k;
+    ww_wob_t0 = fm1_ms;
     ww_anim_on = 1;
     ww_anim_kind = ww_anim_for(m->param);
     ww_anim_t0 = fm1_ms;
@@ -455,6 +461,79 @@ static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, 
 }
 
 /* static chrome: title, transport shape, pack/lead chips, macro bars */
+/* a little icon on a knob's face, chosen by what the knob controls */
+static void ww_knob_icon(int32_t cx, int32_t cy, uint16_t param, uint16_t col)
+{
+    uint16_t d = WW_DARK;
+    if (param == P_E4) {                     /* brightness: a sun */
+        ww_disc(cx, cy, 4, d);
+        cv_rect(cx - 1, cy - 8, 2, 2, d);
+        cv_rect(cx - 1, cy + 6, 2, 2, d);
+        cv_rect(cx - 8, cy - 1, 2, 2, d);
+        cv_rect(cx + 6, cy - 1, 2, 2, d);
+    } else if (param == P_E5) {              /* resonance: a zigzag */
+        cv_rect(cx - 6, cy - 4, 3, 3, d);
+        cv_rect(cx - 3, cy - 1, 3, 3, d);
+        cv_rect(cx, cy + 2, 3, 3, d);
+        cv_rect(cx + 3, cy + 2, 3, 3, d);
+    } else if (param == P_E6) {              /* grit: a sparkle */
+        cv_rect(cx - 1, cy - 6, 2, 12, d);
+        cv_rect(cx - 6, cy - 1, 12, 2, d);
+    } else if (param == P_DLY) {             /* echo: rings */
+        ww_disc(cx, cy, 7, d);
+        ww_disc(cx, cy, 5, col);
+        ww_disc(cx, cy, 2, d);
+    } else if (param == P_REV) {             /* space: a rocket */
+        cv_rect(cx - 3, cy - 4, 6, 9, d);
+        cv_rect(cx - 1, cy - 8, 2, 4, d);
+        cv_rect(cx - 5, cy + 3, 2, 3, d);
+        cv_rect(cx + 3, cy + 3, 2, 3, d);
+    } else if (param == P_CHOR) {            /* swirl: two linked circles */
+        ww_disc(cx - 3, cy, 4, d);
+        ww_disc(cx + 3, cy, 4, d);
+        ww_disc(cx - 3, cy, 2, col);
+        ww_disc(cx + 3, cy, 2, col);
+    } else if (param == P_ATK) {             /* swell: rising bars */
+        cv_rect(cx - 6, cy + 2, 3, 4, d);
+        cv_rect(cx - 2, cy - 2, 3, 8, d);
+        cv_rect(cx + 2, cy - 6, 3, 12, d);
+    } else if (param == P_DEC) {             /* plink: falling bars */
+        cv_rect(cx - 6, cy - 6, 3, 12, d);
+        cv_rect(cx - 2, cy - 2, 3, 8, d);
+        cv_rect(cx + 2, cy + 2, 3, 4, d);
+    } else if (param == P_E1) {              /* width: two bars */
+        cv_rect(cx - 5, cy - 5, 3, 10, d);
+        cv_rect(cx + 2, cy - 5, 3, 10, d);
+    } else if (param == P_E3) {              /* noise: scattered dots */
+        ww_disc(cx - 4, cy - 3, 2, d);
+        ww_disc(cx + 3, cy - 1, 2, d);
+        ww_disc(cx - 1, cy + 4, 2, d);
+    } else {
+        ww_disc(cx, cy, 4, d);
+    }
+}
+
+/* the four knob faces; tilt wobbles the pointer of the knob just turned */
+static void ww_draw_knobs(int32_t tilt)
+{
+    static const uint16_t KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
+    const ww_macro_t *m = ww_lead_macros();
+    uint32_t k;
+    cv_begin(240, 46, T_BG);
+    for (k = 0; k < 4u; k++) {
+        int32_t cx = (int32_t)k * 60 + 30, cy = 15;
+        int32_t tx = 0;
+        if (k == ww_last_k)
+            ww_disc(cx, cy, 15, WW_WHITE);          /* ring on the knob just turned */
+        ww_disc(cx, cy, 12, KCOL[k]);
+        ww_disc(cx - 5, cy - 5, 3, WW_DOME_LT);     /* gloss */
+        ww_knob_icon(cx, cy, m[k].param, KCOL[k]);
+        cv_rect(cx - 1 + ((k == ww_wob_k) ? tilt : 0), cy - 9, 2, 4, WW_DARK);   /* pointer */
+        (void)tx;
+    }
+    cv_blit(0, 190);
+}
+
 static void ww_draw_static(void)
 {
     uint32_t k;
@@ -472,43 +551,31 @@ static void ww_draw_static(void)
     }
     cv_blit(0, 0);
 
-    /* pack + lead chips: two separate canvases (the pattern the first pass used) */
+    /* pack + lead chips: colourful, with a little icon each */
     cv_begin(108, 34, T_BG);
-    cv_rrect(0, 0, 108, 34, 8, T_SURF, T_BG);
-    cv_text(8, 4, &AF_S, "PACK", T_MID);
-    cv_text(8, 16, &AF_S, ww_packs[ww_pack].name, T_TEXT);
+    cv_rrect(0, 0, 108, 34, 8, WW_NEBULA, T_BG);
+    cv_frame(1, 1, 106, 32, WW_CYAN);
+    cv_rect(9, 9, 5, 5, WW_YELLOW);                /* a little "pack" of squares */
+    cv_rect(16, 9, 5, 5, WW_GOLD);
+    cv_rect(9, 16, 5, 5, WW_GOLD);
+    cv_rect(16, 16, 5, 5, WW_YELLOW);
+    cv_text(28, 4, &AF_S, "PACK", WW_CYAN);
+    cv_text(28, 16, &AF_S, ww_packs[ww_pack].name, WW_WHITE);
     cv_blit(8, 148);
     cv_begin(108, 34, T_BG);
-    cv_rrect(0, 0, 108, 34, 8, T_TINT, T_BG);
-    cv_frame(1, 1, 106, 32, T_ACCENT);
-    cv_text(8, 4, &AF_S, "LEAD", T_MID);
+    cv_rrect(0, 0, 108, 34, 8, WW_NEBULA, T_BG);
+    cv_frame(1, 1, 106, 32, WW_ORANGE);
+    ww_disc(14, 13, 3, WW_GOLD);                   /* a little music note */
+    cv_rect(16, 5, 2, 9, WW_GOLD);
+    cv_text(28, 4, &AF_S, "LEAD", WW_ORANGE);
     {
         const engine_t *le = ENGINES[eng_idx(trk[WW_LEAD_TRK].eng_req)];
         const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
-        cv_text(8, 16, &AF_S, ln, T_TEXT);
+        cv_text(28, 16, &AF_S, ln, WW_WHITE);
     }
     cv_blit(124, 148);
 
-    /* four cute knobs: vivid colours, labels centred under each */
-    cv_begin(240, 46, T_BG);
-    {
-        static const uint16_t KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
-        const ww_macro_t *m = ww_lead_macros();
-        for (k = 0; k < 4u; k++) {
-            int32_t cx = (int32_t)k * 60 + 30, cy = 13, tw, tx;
-            if (k == ww_last_k)
-                ww_disc(cx, cy, 14, WW_WHITE);          /* ring on the knob just turned */
-            ww_disc(cx, cy, 11, KCOL[k]);
-            ww_disc(cx - 4, cy - 4, 3, WW_DOME_LT);     /* gloss */
-            cv_rect(cx - 1, cy - 7, 2, 6, WW_DARK);     /* pointer */
-            tw = text_w(&AF_S, m[k].name);
-            tx = cx - tw / 2;
-            if (tx < (int32_t)k * 60)
-                tx = (int32_t)k * 60;
-            cv_text(tx, 28, &AF_S, m[k].name, T_TEXT);
-        }
-    }
-    cv_blit(0, 190);
+    ww_draw_knobs(0);
 }
 
 /* triangle wave in -amp..+amp over period ms */
@@ -709,6 +776,22 @@ static int ww_ui_draw(void)
                 ww_draw_anim(ww_anim_kind, el, ww_anim_val);
             }
             return 1;
+        }
+    }
+
+    /* after the takeover, the knob just turned wobbles for a moment */
+    if (ww_wob_k < 4u) {
+        uint32_t e = fm1_ms - ww_wob_t0;
+        if (e >= WW_ANIM_MS && e < WW_ANIM_MS + 400u) {
+            static uint32_t wl;
+            uint32_t fb = fm1_ms / 33u;
+            if (fb != wl) {
+                wl = fb;
+                ww_draw_knobs(ww_wave(fm1_ms, 90u, 5));
+            }
+        } else if (e >= WW_ANIM_MS + 400u) {
+            ww_wob_k = 0xFF;
+            ww_sig = 0xFFFFFFFFu;          /* chrome redraws once, settled */
         }
     }
 
