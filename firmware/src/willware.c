@@ -336,6 +336,7 @@ static uint8_t ww_last_k = 0xFF;
 static uint8_t ww_wob_k = 0xFF;
 static uint32_t ww_wob_t0;
 #define WW_ANIM_MS 800u
+#define WW_REACT_MS 650u
 
 static uint8_t ww_anim_for(uint16_t param)
 {
@@ -521,15 +522,16 @@ static void ww_draw_knobs(int32_t tilt)
     uint32_t k;
     cv_begin(240, 46, T_BG);
     for (k = 0; k < 4u; k++) {
-        int32_t cx = (int32_t)k * 60 + 30, cy = 15;
-        int32_t tx = 0;
+        int32_t cx = (int32_t)k * 60 + 30, cy = 15, rr;
+        uint32_t we = fm1_ms - ww_wob_t0;
+        int32_t grow = (k == ww_wob_k && we < 220u) ? (int32_t)((220u - we) / 55u) : 0;
+        rr = 12 + grow;
         if (k == ww_last_k)
-            ww_disc(cx, cy, 15, WW_WHITE);          /* ring on the knob just turned */
-        ww_disc(cx, cy, 12, KCOL[k]);
-        ww_disc(cx - 5, cy - 5, 3, WW_DOME_LT);     /* gloss */
+            ww_disc(cx, cy, rr + 3, WW_WHITE);      /* ring on the knob just turned */
+        ww_disc(cx, cy, rr, KCOL[k]);
+        ww_disc(cx - rr / 2, cy - rr / 2, 3, WW_DOME_LT);   /* gloss */
         ww_knob_icon(cx, cy, m[k].param, KCOL[k]);
-        cv_rect(cx - 1 + ((k == ww_wob_k) ? tilt : 0), cy - 9, 2, 4, WW_DARK);   /* pointer */
-        (void)tx;
+        cv_rect(cx - 1 + ((k == ww_wob_k) ? tilt : 0), cy - rr + 3, 2, 4, WW_DARK);   /* pointer */
     }
     cv_blit(0, 190);
 }
@@ -695,61 +697,42 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
 
 /* full-screen takeover while a knob turns. Drawn straight on the panel
  * (lcd_fill), so it may take the whole 240x240. */
-static void ww_draw_anim(uint8_t kind, uint32_t el, int16_t val)
+/* the character reacts to a knob turn, contained to its region */
+static void ww_draw_react(uint8_t kind, uint32_t e, int16_t val)
 {
-    uint32_t p = el * 256u / WW_ANIM_MS;    /* 0..256 */
-    int32_t cx = 120, cy = 120, i;
-    static const int8_t RAYX[8] = { 1, -1, 0, 0, 1, -1, 1, -1 };
-    static const int8_t RAYY[8] = { 0, 0, 1, -1, 1, -1, -1, 1 };
-    lcd_fill(0, 0, 240, 240, T_BG);
-
-    if (kind == WW_AN_ROCKET) {             /* SPACE: a rocket takes off */
-        int32_t y = 210 - (int32_t)(p * 200u / 256u);
-        int32_t fh = 14 + (val * 22 / 85);
-        lcd_fill(30, 40, 3, 3, T_DIM);  lcd_fill(200, 30, 3, 3, T_DIM);
-        lcd_fill(60, 90, 3, 3, T_DIM);  lcd_fill(170, 80, 3, 3, T_DIM);
-        lcd_fill(92, 160, 3, 3, T_DIM); lcd_fill(210, 150, 3, 3, T_DIM);
-        lcd_fill(cx - 8, y + 52, 16, fh, T_ACCENT);     /* flame */
-        lcd_fill(cx - 5, y + 52 + fh, 10, 9, T_REC);
-        lcd_fill(cx - 12, y, 24, 52, T_TEXT);           /* body */
-        lcd_fill(cx - 6, y - 10, 12, 10, T_THEME);      /* nose */
-        lcd_fill(cx - 3, y - 18, 6, 8, T_THEME);
-        lcd_fill(cx - 22, y + 34, 10, 18, T_MID);       /* fins */
-        lcd_fill(cx + 12, y + 34, 10, 18, T_MID);
-        lcd_fill(cx - 4, y + 14, 8, 8, T_ACCENT);       /* window */
-    } else if (kind == WW_AN_ECHO) {        /* ECHO: rings ripple outward */
-        for (i = 0; i < 4; i++) {
-            int32_t rr = (int32_t)((el * 140u / WW_ANIM_MS) + (uint32_t)i * 34u) % 120;
-            uint16_t col = i == 0 ? T_ACCENT : i == 1 ? T_THEME : i == 2 ? T_MID : T_DIM;
-            lcd_fill(cx - rr, cy - rr, 2 * rr, 3, col);
-            lcd_fill(cx - rr, cy + rr, 2 * rr, 3, col);
-            lcd_fill(cx - rr, cy - rr, 3, 2 * rr, col);
-            lcd_fill(cx + rr, cy - rr, 3, 2 * rr, col);
+    int32_t i, cx = 120, cy = 86;
+    uint32_t p = e * 256u / 650u;
+    (void)val;
+    if (kind == WW_AN_SUN) {                 /* BRIGHT: sparkles burst out */
+        for (i = 0; i < 8; i++) {
+            int32_t dx = (i == 0) - (i == 1) + (i == 4) - (i == 5);
+            int32_t dy = (i == 2) - (i == 3) + (i == 6) - (i == 7);
+            int32_t r = 34 + (int32_t)(p * 20u / 256u);
+            lcd_fill(cx + dx * r - 3, cy + dy * r - 3, 6, 6, WW_YELLOW);
         }
-        lcd_fill(cx - 12, cy - 12, 24, 24, T_TINT);
-    } else if (kind == WW_AN_WOBBLE) {      /* WOBBLE: a wave grows */
-        int32_t amp = 12 + (val * 70 / 120);
-        for (i = 0; i < 240; i += 3) {
-            int32_t ph = (int32_t)(i * 2) + (int32_t)(el / 3u);
-            int32_t tri = ph % 64;
-            int32_t y;
-            if (tri > 32)
-                tri = 64 - tri;             /* 0..32 */
-            y = cy + (tri - 16) * amp / 16;
-            lcd_fill(i, y, 3, 3, T_ACCENT);
+    } else if (kind == WW_AN_ECHO) {          /* ECHO: rings ripple out */
+        for (i = 0; i < 3; i++) {
+            int32_t rr = (int32_t)((e * 90u / 650u) + (uint32_t)i * 22u) % 68;
+            uint16_t c = i == 0 ? WW_CYAN : i == 1 ? WW_DOME : WW_METAL_DK;
+            lcd_fill(cx - rr, cy - rr * 3 / 4, 2 * rr, 3, c);
+            lcd_fill(cx - rr, cy + rr * 3 / 4, 2 * rr, 3, c);
+            lcd_fill(cx - rr, cy - rr * 3 / 4, 3, rr * 3 / 2, c);
+            lcd_fill(cx + rr, cy - rr * 3 / 4, 3, rr * 3 / 2, c);
         }
-    } else {                                /* BRIGHT: a sun grows */
-        int32_t r = 14 + (int32_t)(p * 55u / 256u) + val / 8;
-        for (i = -r; i <= r; i++) {
-            int32_t w = r * r - i * i, s = 0;
-            while ((s + 1) * (s + 1) <= w && s < r)
-                s++;
-            lcd_fill(cx - s, cy + i, 2 * s, 1, T_THEME);
+    } else if (kind == WW_AN_ROCKET) {        /* SPACE: a little rocket lifts off */
+        int32_t y = 100 - (int32_t)(p * 70u / 256u);
+        lcd_fill(182, y + 16, 10, 12, WW_ORANGE);        /* flame */
+        lcd_fill(184, y, 8, 18, WW_METAL);               /* body */
+        lcd_fill(186, y - 6, 4, 6, WW_RED);              /* nose */
+        lcd_fill(180, y + 10, 4, 8, WW_METAL_DK);        /* fin */
+    } else {                                  /* WOBBLE: a wave runs across */
+        for (i = 0; i < 6; i++) {
+            int32_t x = 30 + i * 32;
+            int32_t y = cy + ww_wave(e * 2u + (uint32_t)i * 40u, 90u, 14);
+            lcd_fill(x, y, 5, 5, WW_CYAN);
         }
-        for (i = 0; i < 8; i++)
-            lcd_fill(cx + RAYX[i] * (r + 8) - 2, cy + RAYY[i] * (r + 8) - 2, 5, 5, T_ACCENT);
     }
-    lcd_sync();                             /* lcd_fill is buffered: push the frame to the panel */
+    lcd_sync();
 }
 
 static int ww_ui_draw(void)
@@ -762,34 +745,17 @@ static int ww_ui_draw(void)
         return 0;
     song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
 
-    /* a knob turn takes over the whole screen for a moment */
-    if (ww_anim_on) {
-        static uint32_t last;
-        uint32_t el = fm1_ms - ww_anim_t0;
-        if (el >= WW_ANIM_MS) {
-            ww_anim_on = 0;
-            ww_sig = 0xFFFFFFFFu;           /* chrome must redraw after it */
-            ww_csig = 0xFFFFFFFFu;
-        } else {
-            if (el - last >= 33u) {
-                last = el;
-                ww_draw_anim(ww_anim_kind, el, ww_anim_val);
-            }
-            return 1;
-        }
-    }
-
-    /* after the takeover, the knob just turned wobbles for a moment */
+    /* the knob just turned wobbles and pops for a moment */
     if (ww_wob_k < 4u) {
         uint32_t e = fm1_ms - ww_wob_t0;
-        if (e >= WW_ANIM_MS && e < WW_ANIM_MS + 400u) {
+        if (e < 450u) {
             static uint32_t wl;
             uint32_t fb = fm1_ms / 33u;
             if (fb != wl) {
                 wl = fb;
                 ww_draw_knobs(ww_wave(fm1_ms, 90u, 5));
             }
-        } else if (e >= WW_ANIM_MS + 400u) {
+        } else {
             ww_wob_k = 0xFF;
             ww_sig = 0xFFFFFFFFu;          /* chrome redraws once, settled */
         }
@@ -843,7 +809,9 @@ static int ww_ui_draw(void)
             /* smooth animation: redraw ~30 fps with time in the signature */
             csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)pi << 12) ^
                    (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
-            if (csig != ww_csig) {
+            if (csig
+
+ != ww_csig) {
                 ww_csig = csig;
                 if (pi == 8)
                     ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
@@ -854,10 +822,22 @@ static int ww_ui_draw(void)
             csig = (uint32_t)(bob + 20) * 10000u + (uint32_t)(sway + 4) * 1000u +
                    (uint32_t)(arm + 8) * 100u + (uint32_t)mouth * 10u + (uint32_t)eyeh +
                    (uint32_t)dot * 500u + (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
+            if (ww_anim_on)
+                csig ^= (uint32_t)(fm1_ms / 33u) * 7u;   /* animate the buddy during a reaction */
             if (csig != ww_csig) {
                 ww_csig = csig;
                 ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing, (uint8_t)keys);
             }
+        }
+    }
+    if (ww_anim_on) {                       /* the character reacts to the knob turn */
+        uint32_t e = fm1_ms - ww_anim_t0;
+        if (e < WW_REACT_MS) {
+            ww_draw_react(ww_anim_kind, e, ww_anim_val);
+        } else {
+            ww_anim_on = 0;
+            ww_sig = 0xFFFFFFFFu;           /* chrome/buddy redraw, cleared */
+            ww_csig = 0xFFFFFFFFu;
         }
     }
     return 1;

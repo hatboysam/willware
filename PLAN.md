@@ -155,8 +155,9 @@ Work breakdown (each verifiable in the fast loop + emu):
   - Done: sway/arms/beat dots; key reactions (wide eyes, grin, hop, sparkles);
     per-lead **whimsical macro names** (ZING/FIZZ/ECHO/SPACE, GLOW/SWELL/HALO/
     SPACE, THUMP/BITE/DIRT/ECHO, SQUELCH/BITE/DIRT/ECHO, TWANG/RING/ECHO/SPACE…);
-    per-lead **body shapes** (round / tall / wide / spiky), full-screen knob
-    takeovers (sun / wobble / ripple / rocket).
+    per-lead **body shapes** (round / tall / wide / spiky); knob turns now pop
+    the knob and make the character react in place (sparkles / wave / ripple /
+    little rocket), no full-screen takeover.
   - Next (h1 direction): each *instrument* gets a bespoke little animation that
     reacts to its notes (strings vibrate, drums bounce, bells ring); pictogram
     tiles instead of PACK/LEAD text; a cast of characters, one per pack.
