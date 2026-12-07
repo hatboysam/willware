@@ -317,10 +317,11 @@ static void ww_apply_pack(uint8_t pack)
         ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 55, 59, 62);
         ww_nacc(c, 6); ww_nacc(c, 14);
         b->p[P_SSWING] = 18; c->p[P_SSWING] = 12;       /* samba lilt */
-    } else {                        /* ROCK: backbeat, power chords, driving bass */
-        d->p[P_LN0] = 127; d->p[P_LN1] = 112; d->p[P_LN2] = 0;
-        d->p[P_LN3] = 52;  d->p[P_LN4] = 84;  d->p[P_LN5] = 96;
-        d->p[P_LN6] = 0;   d->p[P_LN7] = 92;
+    } else {                        /* ROCK: deep kit, backbeat, power chords, round bass */
+        ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT */);      /* acoustic weight, real drums */
+        d->p[P_LN0] = 127; d->p[P_LN1] = 118; d->p[P_LN2] = 0;
+        d->p[P_LN3] = 46;  d->p[P_LN4] = 86;  d->p[P_LN5] = 104;
+        d->p[P_LN6] = 0;   d->p[P_LN7] = 0;            /* no bell / cowbell */
         ww_addhit(d, 0, 0x1);  ww_addhit(d, 6, 0x1);   /* kick: 1, & of 2 */
         ww_addhit(d, 8, 0x1);  ww_addhit(d, 11, 0x1);  /* 3, & of 4 (push) */
         ww_acc(d, 0, 0x1);     ww_acc(d, 8, 0x1);
@@ -330,13 +331,14 @@ static void ww_apply_pack(uint8_t pack)
             ww_addhit(d, i, 0x8);                      /* eighth hats */
         ww_acc(d, 2, 0x8);  ww_acc(d, 6, 0x8);
         ww_acc(d, 10, 0x8); ww_acc(d, 14, 0x8);        /* accented hats */
+        ww_addhit(d, 0, 0x10);                         /* open-hat crash wash */
+        ww_acc(d, 0, 0x10);
         ww_addhit(d, 14, 0x10);                        /* open hat lift */
-        ww_addhit(d, 0, 0x80);                         /* crash/bell on the 1 */
         ww_addhit(d, 13, 0x20);                        /* tom fill */
         ww_addhit(d, 15, 0x22);                        /* snare+tom fill */
-        ww_sound(b, 0, 2 /* SQR BASS */);              /* root eighths */
-        b->p[P_LEVEL] = 108; b->p[P_E4] = 64; b->p[P_E5] = 32; b->p[P_E6] = 52;
-        b->p[P_SGATE] = 42;
+        ww_sound(b, 0, 7 /* SUB BASS */);              /* round, deep electric bass */
+        b->p[P_LEVEL] = 112; b->p[P_E4] = 58; b->p[P_E5] = 16; b->p[P_E6] = 24;
+        b->p[P_DIST] = 20; b->p[P_SGATE] = 52;
         {
             static const uint8_t RB[8] = {45,45,43,43,50,50,45,45}; /* A A G G D D A A */
             for (i = 0; i < 8u; i++) {
