@@ -867,50 +867,54 @@ static void ww_draw_piano(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, u
     cv_blit(20, 26);
 }
 
-/* a spinning wheel: dark tyre, hub and a few moving spokes */
-static void ww_wheel(int32_t cx, int32_t cy, int32_t r, uint32_t spin)
+/* ACID: a bulldozer digs to the beat, tracks turning, blade lifting on key presses */
+static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
-    int32_t j;
-    ww_disc(cx, cy, r, WW_DARK);
-    ww_disc(cx, cy, r - 3, WW_METAL_DK);
-    ww_disc(cx, cy, r - 8, WW_DARK);
-    for (j = 0; j < 5; j++) {
-        int32_t a = (int32_t)((spin + (uint32_t)j * 3u) % 16u);
-        ww_disc(cx + WW_C16[a] * (r - 6) / 256, cy + WW_S16[a] * (r - 6) / 256, 2, WW_METAL);
-    }
-}
-
-/* ACID: a monster truck thumps on the beat, wheels spinning, air on key presses */
-static void ww_draw_truck(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
-{
-    int32_t i, tx = 100 + sway;
-    int32_t base = 86 + bob - (keys ? 16 : 0);
-    uint32_t spin = t / (keys ? 26u : (playing ? 45u : 80u));
+    int32_t i, tx = 96 + sway;
+    int32_t base = 84 + bob - (keys ? 4 : 0);
+    int32_t lift = keys ? 10 : 0;
+    int32_t bx = tx + 50, by = base - 44 - lift;
+    uint32_t scroll = t / (keys ? 40u : (playing ? 60u : 90u));
     cv_begin(200, 118, T_BG);
     cv_rect(0, 100, 200, 18, WW_STAGE);                    /* ground */
     for (i = 0; i < 6; i++)
         cv_rect(6 + i * 34, 101, 22, 2, WW_METAL_DK);      /* road dashes */
-    if (playing || keys) {                                 /* exhaust puffs behind */
+    if (playing || keys) {                                 /* dust behind the tracks */
         for (i = 0; i < 3; i++) {
             uint32_t q = (t / 70u + (uint32_t)i * 4u) % 12u;
-            int32_t sx = tx - 74 - (int32_t)q * 4;
-            int32_t sy = base - 4 - (int32_t)q * 2;
+            int32_t sx = tx - 62 - (int32_t)q * 4;
+            int32_t sy = base + 2 - (int32_t)q * 2;
             ww_disc(sx, sy, 6 - (int32_t)q / 3, WW_METAL_DK);
         }
     }
-    ww_wheel(tx - 40, base, 18, spin);                     /* big wheels */
-    ww_wheel(tx + 40, base, 18, spin);
-    cv_rrect(tx - 60, base - 40, 120, 34, 8, WW_RED, T_BG);     /* body */
-    cv_rrect(tx - 28, base - 60, 60, 32, 8, WW_RED, T_BG);      /* cab */
-    cv_rect(tx - 22, base - 55, 22, 18, WW_CYAN);          /* windows */
-    cv_rect(tx + 2, base - 55, 22, 18, WW_CYAN);
-    cv_rect(tx - 58, base - 22, 116, 5, WW_YELLOW);        /* stripe */
-    cv_rect(tx - 62, base - 12, 8, 8, WW_METAL);           /* bumper */
-    ww_disc(tx - 52, base - 32, 4, WW_GOLD);               /* headlight */
-    if (keys) {                                            /* rev sparks underneath */
+    cv_rrect(tx - 56, base, 112, 18, 9, WW_DARK, T_BG);          /* tracks */
+    cv_rrect(tx - 52, base + 3, 104, 12, 6, WW_METAL_DK, T_BG);
+    for (i = 0; i < 7; i++) {                              /* rolling tread blocks */
+        int32_t x = tx - 52 + (int32_t)((scroll * 6u + (uint32_t)i * 15u) % 104u);
+        cv_rect(x, base + 4, 6, 10, WW_DARK);
+    }
+    cv_rrect(tx - 46, base - 38, 92, 30, 6, WW_GOLD, T_BG);      /* body */
+    cv_rect(tx - 44, base - 36, 30, 9, WW_YELLOW);         /* hood highlight */
+    cv_rrect(tx - 14, base - 60, 40, 26, 5, WW_GOLD, T_BG);      /* cab */
+    cv_rect(tx - 8, base - 56, 26, 14, WW_CYAN);           /* window */
+    cv_rect(tx - 44, base - 20, 88, 3, WW_METAL_DK);       /* chassis line */
+    cv_rect(tx - 40, base - 58, 5, 22, WW_METAL_DK);       /* exhaust stack */
+    if (playing || keys) {                                 /* smoke */
+        for (i = 0; i < 3; i++) {
+            uint32_t q = (t / 60u + (uint32_t)i * 5u) % 10u;
+            ww_disc(tx - 38, base - 62 - (int32_t)q * 3, 4 - (int32_t)q / 4, WW_METAL);
+        }
+    }
+    cv_rect(tx + 38, by + 10, 16, 5, WW_METAL_DK);         /* blade arms */
+    cv_rect(tx + 38, by + 28, 16, 5, WW_METAL_DK);
+    cv_rrect(bx, by, 14, 46, 5, WW_METAL, T_BG);           /* blade */
+    cv_rect(bx + 2, by + 2, 10, 3, WW_WHITE);
+    cv_rect(bx + 2, by + 40, 10, 3, WW_METAL_DK);
+    cv_rect(tx + 6, base - 66, 4, 6, WW_METAL_DK);         /* beacon */
+    ww_disc(tx + 8, base - 68, 3, ((t / 250u) & 1u) ? WW_ORANGE : WW_RED);
+    if (keys) {                                            /* sparks while working */
         for (i = 0; i < 3; i++)
-            ww_disc(tx - 30 + i * 30, base + 14 + (int32_t)((t / 40u + (uint32_t)i) % 3u) * 2,
-                    2, WW_YELLOW);
+            ww_disc(tx - 34 + i * 30, base + 16, 2, WW_YELLOW);
     }
     cv_blit(20, 26);
 }
@@ -1045,7 +1049,7 @@ static int ww_ui_draw(void)
                 else if (pi == 5)
                     ww_draw_piano(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
                 else if (pi == 4)
-                    ww_draw_truck(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+                    ww_draw_dozer(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
                 else
                     ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
             }
