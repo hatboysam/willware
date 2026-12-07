@@ -125,17 +125,17 @@ static void ww_lead_voice(track_t *l)
         l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
     } else {                        /* ROCK: electric guitar (distorted saw + fuzz) */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
-        l->p[P_CHOR] = 0; l->p[P_DLY] = 22; l->p[P_REV] = 18; l->p[P_GLIDE] = 0;
+        l->p[P_CHOR] = 0; l->p[P_DLY] = 16; l->p[P_REV] = 14; l->p[P_GLIDE] = 0;
         l->p[P_E0] = 0;             /* saw */
         l->p[P_E4] = 104;           /* bright, cut through */
         l->p[P_E5] = 26;            /* a little bite */
-        l->p[P_E6] = 96;            /* amp drive */
+        l->p[P_E6] = 104;           /* amp drive */
         l->p[P_DIST] = 70;          /* overdrive */
         l->p[P_ITYPE] = 4;          /* FUZZ insert */
-        l->p[P_IA] = 88;            /* DRIVE */
+        l->p[P_IA] = 96;            /* DRIVE */
         l->p[P_IB] = 82;            /* TONE */
         l->p[P_IC] = 104;           /* LEVEL */
-        l->p[P_IMIX] = 110;
+        l->p[P_IMIX] = 118;
     }
 }
 
@@ -319,33 +319,40 @@ static void ww_apply_pack(uint8_t pack)
         b->p[P_SSWING] = 18; c->p[P_SSWING] = 12;       /* samba lilt */
     } else {                        /* ROCK: backbeat, power chords, driving bass */
         d->p[P_LN0] = 127; d->p[P_LN1] = 112; d->p[P_LN2] = 0;
-        d->p[P_LN3] = 52;  d->p[P_LN4] = 82;  d->p[P_LN5] = 96;
+        d->p[P_LN3] = 52;  d->p[P_LN4] = 84;  d->p[P_LN5] = 96;
         d->p[P_LN6] = 0;   d->p[P_LN7] = 92;
-        ww_addhit(d, 0, 0x1);  ww_addhit(d, 8, 0x1);   /* 1 & 3 */
-        ww_addhit(d, 10, 0x1);                         /* push on the & of 3 */
+        ww_addhit(d, 0, 0x1);  ww_addhit(d, 6, 0x1);   /* kick: 1, & of 2 */
+        ww_addhit(d, 8, 0x1);  ww_addhit(d, 11, 0x1);  /* 3, & of 4 (push) */
+        ww_acc(d, 0, 0x1);     ww_acc(d, 8, 0x1);
         ww_addhit(d, 4, 0x2);  ww_addhit(d, 12, 0x2);  /* backbeat 2 & 4 */
         ww_acc(d, 4, 0x2);     ww_acc(d, 12, 0x2);
         for (i = 0; i < 16u; i += 2)
             ww_addhit(d, i, 0x8);                      /* eighth hats */
+        ww_acc(d, 2, 0x8);  ww_acc(d, 6, 0x8);
+        ww_acc(d, 10, 0x8); ww_acc(d, 14, 0x8);        /* accented hats */
         ww_addhit(d, 14, 0x10);                        /* open hat lift */
         ww_addhit(d, 0, 0x80);                         /* crash/bell on the 1 */
+        ww_addhit(d, 13, 0x20);                        /* tom fill */
         ww_addhit(d, 15, 0x22);                        /* snare+tom fill */
         ww_sound(b, 0, 2 /* SQR BASS */);              /* root eighths */
-        b->p[P_LEVEL] = 106; b->p[P_E4] = 62; b->p[P_E5] = 30; b->p[P_E6] = 46;
-        b->p[P_SGATE] = 46;
+        b->p[P_LEVEL] = 108; b->p[P_E4] = 64; b->p[P_E5] = 32; b->p[P_E6] = 52;
+        b->p[P_SGATE] = 42;
         {
             static const uint8_t RB[8] = {45,45,43,43,50,50,45,45}; /* A A G G D D A A */
             for (i = 0; i < 8u; i++) {
                 ww_note1(b, i * 2u, RB[i]);
-                ww_vel(b, i * 2u, (i & 1u) ? 94u : 114u);
+                ww_vel(b, i * 2u, (i & 1u) ? 92u : 116u);
             }
         }
+        ww_nacc(b, 0); ww_nacc(b, 8);                  /* accented roots */
         ww_sound(c, 0, 3 /* PWM STR */);               /* A5 G5 D5 A5 */
-        c->p[P_LEVEL] = 78; c->p[P_SGATE] = 34; c->p[P_E6] = 82; c->p[P_DIST] = 44;
-        ww_chord(c, 0, 45, 52, 57);  ww_chord(c, 4, 43, 50, 55);
-        ww_chord(c, 8, 50, 57, 62);  ww_chord(c, 12, 45, 52, 57);
-        ww_chord(c, 3, 45, 52, 57);  ww_chord(c, 7, 43, 50, 55);   /* chugs */
-        ww_chord(c, 11, 50, 57, 62); ww_chord(c, 15, 45, 52, 57);
+        c->p[P_LEVEL] = 80; c->p[P_SGATE] = 26; c->p[P_E6] = 92; c->p[P_DIST] = 55;
+        c->p[P_E4] = 86;
+        ww_chord(c, 0, 45, 52, 57);  ww_chord(c, 2, 45, 52, 57);
+        ww_chord(c, 4, 43, 50, 55);  ww_chord(c, 6, 43, 50, 55);
+        ww_chord(c, 8, 50, 57, 62);  ww_chord(c, 10, 50, 57, 62);
+        ww_chord(c, 12, 45, 52, 57); ww_chord(c, 14, 45, 52, 57);
+        ww_chord(c, 15, 45, 52, 57);                   /* push into loop */
         ww_nacc(c, 0); ww_nacc(c, 8);
     }
 
