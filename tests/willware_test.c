@@ -61,6 +61,13 @@ int main(void)
     for (k = 0; k < 27u; k++)
         assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
 
-    printf("willware: packs 0..2, 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
+    /* ROCK: new pack, 112 BPM, its own lead from its list, still scale-locked */
+    ww_apply_pack(3);
+    assert(song.g[G_BPM] == 112);
+    assert(trk[3].preset == ww_packs[3].leads[ww_packs[3].def]);
+    for (k = 0; k < 27u; k++)
+        assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
+
+    printf("willware: packs 0..3, 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
     return 0;
 }
