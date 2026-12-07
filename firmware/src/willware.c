@@ -241,13 +241,17 @@ static void ww_apply_pack(uint8_t pack)
         ww_sound(l, 0, pd->leads[pd->def % pd->nleads]);
     }
     l->p[P_LEVEL] = 118;
-    if (ww_pack != 2) {             /* electronic: fat unison saw */
-        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 34;
-        l->p[P_E4] = 108; l->p[P_E5] = 22; l->p[P_E6] = 18;
+    /* keep the preset's own WAVE/CUT/RES/DRV: that is its character. Only the
+     * voicing and sends are the pack's. (Forcing the filter flattened them all
+     * into one bright synth and made PLUCK stop sounding plucked.) */
+    if (ww_pack == 0) {             /* TECHNO: fat unison lead */
+        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 30;
         l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
-    } else {                        /* acoustic: clean and airy */
+    } else if (ww_pack == 1) {      /* HOUSE: smooth poly keys */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 6;
+        l->p[P_CHOR] = 55; l->p[P_DLY] = 35; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
+    } else {                        /* SAMBA: clean and airy */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
-        l->p[P_E4] = 96; l->p[P_E5] = 12; l->p[P_E6] = 0;
         l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
     }
     l->p[P_ROOT] = 9;               /* A */
