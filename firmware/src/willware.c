@@ -481,53 +481,90 @@ static int32_t ww_wave(uint32_t t, uint32_t period, int32_t amp)
 
 /* PLUCK: a guitar, strings waving, notes floating up while you play.
  * Canvas 200x118 at (20,26). */
+
+/* vivid fixed colours (RGB565, no palette) for the showcase instruments */
+#define WW_RGB(r, g, b) ((uint16_t)((((uint32_t)(r) & 0xF8u) << 8) | (((uint32_t)(g) & 0xFCu) << 3) | (((uint32_t)(b) & 0xF8u) >> 3)))
+#define WW_WOOD      WW_RGB(168, 104, 48)
+#define WW_WOOD_DK   WW_RGB(110, 62, 28)
+#define WW_CREAM     WW_RGB(240, 214, 168)
+#define WW_FRET      WW_RGB(60, 40, 30)
+#define WW_STRING    WW_RGB(236, 238, 246)
+#define WW_HOLE      WW_RGB(26, 18, 14)
+#define WW_GOLD      WW_RGB(255, 200, 70)
+#define WW_ORANGE    WW_RGB(255, 150, 50)
+#define WW_STAGE     WW_RGB(28, 30, 64)
+#define WW_METAL     WW_RGB(196, 206, 222)
+#define WW_METAL_DK  WW_RGB(120, 132, 154)
+#define WW_DOME      WW_RGB(40, 206, 226)
+#define WW_DOME_LT   WW_RGB(170, 244, 252)
+#define WW_DARK      WW_RGB(22, 22, 34)
+#define WW_WHITE     WW_RGB(246, 246, 250)
+#define WW_YELLOW    WW_RGB(255, 228, 92)
+#define WW_RED       WW_RGB(255, 86, 86)
+#define WW_GREEN     WW_RGB(96, 240, 128)
+#define WW_CYAN      WW_RGB(96, 220, 255)
+#define WW_BEAM      WW_RGB(46, 150, 190)
+#define WW_NEBULA    WW_RGB(46, 24, 68)
+
+static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t dy, s;
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = r * r - dy * dy;
+        s = 0;
+        while ((s + 1) * (s + 1) <= w && s < r)
+            s++;
+        cv_rect(cx - s, cy + dy, 2 * s, 1, c);
+    }
+}
+
 static void ww_draw_guitar(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
     int32_t i, y;
     int32_t amp = keys ? 3 : (playing ? 1 : 0);
+    int32_t cx = 100 + sway;
     cv_begin(200, 118, T_BG);
-    /* stars? no: a stage glow */
-    cv_rrect(30 + sway, 84, 140, 30, 14, T_TINT, T_BG);
-    /* body: lower + upper bout */
-    cv_rrect(50 + sway, 44 + bob, 100, 66, 28, T_THEME, T_BG);
-    cv_rrect(64 + sway, 20 + bob, 72, 50, 22, T_THEME, T_BG);
-    /* sound hole (dark, round) */
-    cv_rrect(86 + sway, 62 + bob, 28, 22, 11, T_BG, T_THEME);
-    /* neck + headstock */
-    cv_rect(93 + sway, 0, 14, 34 + bob, T_RAISE);
-    cv_rrect(90 + sway, 0, 20, 12, 4, T_RAISE, T_BG);
-    cv_rect(86 + sway, 3, 4, 4, T_TEXT);                       /* pegs */
-    cv_rect(110 + sway, 3, 4, 4, T_TEXT);
-    cv_rect(93 + sway, 12, 14, 2, T_DIM);                      /* frets */
-    cv_rect(93 + sway, 22, 14, 2, T_DIM);
-    /* four strings, waving with the note/beat */
-    for (i = 0; i < 4; i++) {
-        int32_t sx = 94 + sway + i * 4;
-        for (y = 10; y < 108; y += 4) {
+    cv_rect(0, 86, 200, 32, WW_STAGE);                 /* soft stage glow */
+    ww_disc(cx, 90 + bob, 50, WW_WOOD_DK);             /* body: dark rim */
+    ww_disc(cx, 54 + bob, 38, WW_WOOD_DK);
+    ww_disc(cx, 90 + bob, 47, WW_WOOD);                /* body: wood */
+    ww_disc(cx, 54 + bob, 35, WW_WOOD);
+    ww_disc(cx - 30, 70 + bob, 22, WW_WOOD);           /* waist fill */
+    ww_disc(cx + 30, 70 + bob, 22, WW_WOOD);
+    ww_disc(cx, 76 + bob, 16, WW_GOLD);                /* sound hole */
+    ww_disc(cx, 76 + bob, 12, WW_HOLE);
+    cv_rect(cx - 16, 105 + bob, 32, 6, WW_WOOD_DK);    /* bridge */
+    cv_rect(cx - 8, 0, 16, 34 + bob, WW_CREAM);        /* neck */
+    cv_rect(cx - 8, 20 + bob, 16, 2, WW_FRET);
+    cv_rect(cx - 8, 28 + bob, 16, 2, WW_FRET);
+    cv_rrect(cx - 13, 0, 26, 14, 6, WW_WOOD_DK, T_BG); /* headstock */
+    ww_disc(cx - 16, 5, 3, WW_CREAM);                  /* pegs */
+    ww_disc(cx + 16, 5, 3, WW_CREAM);
+    for (i = 0; i < 4; i++) {                          /* waving strings */
+        int32_t sx = cx - 6 + i * 4;
+        for (y = 12; y < 108; y += 3) {
             int32_t off = ww_wave(t + (uint32_t)(y * 3) + (uint32_t)(i * 37), 16u, amp);
-            cv_rect(sx + off, y + bob, 1, 4, T_TEXT);
+            cv_rect(sx + off, y + bob, 1, 3, WW_STRING);
         }
     }
-    /* a strum spark on the beat */
-    if (playing)
-        cv_rect(40 + sway, 76 + bob, 8, 8, T_ACCENT);
-    /* notes floating up while a key is held */
-    if (keys) {
+    if (playing) {                                     /* strum sparks */
+        ww_disc(cx - 40, 96 + bob, 4, WW_GOLD);
+        ww_disc(cx + 44, 96 + bob, 3, WW_YELLOW);
+    }
+    if (keys) {                                        /* floating notes */
         for (i = 0; i < 3; i++) {
             uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 16u;
             int32_t ny = 44 - (int32_t)q * 4;
             int32_t nx = 150 + i * 12;
             if (ny > 2) {
-                cv_rect(nx, ny, 7, 5, T_ACCENT);
-                cv_rect(nx + 6, ny - 11, 2, 13, T_ACCENT);
+                ww_disc(nx + 3, ny + 2, 4, WW_GOLD);
+                cv_rect(nx + 6, ny - 11, 2, 13, WW_ORANGE);
             }
         }
     }
     cv_blit(20, 26);
 }
 
-/* SAW LEAD: a UFO hovering over a scrolling starfield; it beams while you
- * play, dome lights blinking to the beat. Canvas 200x118 at (20,26). */
 static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
     int32_t i;
@@ -536,41 +573,43 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
     static const uint8_t SX[12] = { 10, 45, 78, 120, 150, 184, 30, 95, 165, 60, 135, 200 };
     static const uint8_t SY[12] = { 8, 60, 24, 96, 14, 70, 96, 40, 108, 20, 84, 50 };
     cv_begin(200, 118, T_BG);
-    /* scrolling stars */
-    for (i = 0; i < 12; i++) {
+    ww_disc(158, 26, 30, WW_NEBULA);                   /* faint nebula */
+    for (i = 0; i < 12; i++) {                         /* coloured stars */
         int32_t sx = (int32_t)((SX[i] + ph * 3u) % 200u);
-        cv_rect(sx, SY[i], (i % 4) ? 2 : 3, (i % 4) ? 2 : 3, (i % 3) ? T_DIM : T_TEXT);
+        uint16_t c = (i % 5 == 0) ? WW_YELLOW : (i % 3 == 0) ? WW_CYAN : WW_WHITE;
+        ww_disc(sx, SY[i], (i % 4) ? 1 : 2, c);
     }
-    /* beam while keys are held */
-    if (keys) {
+    if (keys) {                                        /* beam: wide cone + core */
         for (i = 0; i < 34; i++) {
             int32_t w = 8 + i * 2;
-            cv_rect(uc - w, uy + 26 + i * 2, w * 2, 2, T_TINT);
+            cv_rect(uc - w, uy + 28 + i * 2, w * 2, 2, WW_BEAM);
+            if (i < 22)
+                cv_rect(uc - w / 2, uy + 28 + i * 2, w, 2, WW_CYAN);
         }
     }
-    /* saucer + dome */
-    cv_rrect(uc - 72, uy + 4, 144, 30, 15, T_RAISE, T_BG);
-    cv_rrect(uc - 40, uy - 16, 80, 30, 15, T_THEME, T_BG);
-    cv_rect(uc - 14, uy - 4, 8, 10, T_INK);                    /* alien eyes */
-    cv_rect(uc + 6, uy - 4, 8, 10, T_INK);
-    /* antenna */
-    cv_rect(uc - 1, uy - 26, 3, 12, T_ACCENT);
-    cv_rect(uc - 4, uy - 30, 9, 5, T_ACCENT);
-    /* rim lights blinking to the beat */
-    for (i = 0; i < 7; i++) {
-        int32_t lx = uc - 60 + i * 20;
-        uint16_t c = ((ph + (uint32_t)i) % 3u == 0u) ? (i % 2 ? T_ACCENT : T_KEY) : T_DIM;
-        cv_rect(lx, uy + 26, 8, 5, c);
+    cv_rrect(uc - 74, uy + 2, 148, 32, 16, WW_METAL, T_BG);   /* saucer */
+    cv_rrect(uc - 60, uy + 24, 120, 10, 5, WW_METAL_DK, T_BG);
+    ww_disc(uc, uy - 4, 26, WW_DOME);                  /* dome */
+    ww_disc(uc - 8, uy - 12, 9, WW_DOME_LT);
+    ww_disc(uc - 10, uy, 6, WW_DARK);                  /* alien eyes */
+    ww_disc(uc + 10, uy, 6, WW_DARK);
+    ww_disc(uc - 8, uy - 2, 2, WW_WHITE);
+    ww_disc(uc + 12, uy - 2, 2, WW_WHITE);
+    cv_rect(uc - 1, uy - 30, 3, 14, WW_METAL);         /* antenna */
+    ww_disc(uc, uy - 32, 5, WW_RED);
+    for (i = 0; i < 7; i++) {                          /* rim lights */
+        uint16_t c = ((ph + (uint32_t)i) % 3u == 0u) ?
+                     (i % 3 == 0 ? WW_RED : i % 3 == 1 ? WW_YELLOW : WW_GREEN) : WW_METAL_DK;
+        ww_disc(uc - 60 + i * 20, uy + 27, 4, c);
     }
-    /* notes riding the beam */
-    if (keys) {
+    if (keys) {                                        /* notes riding the beam */
         for (i = 0; i < 3; i++) {
             uint32_t q = ((t / 60u) + (uint32_t)i * 6u) % 14u;
             int32_t ny = 108 - (int32_t)q * 5;
             int32_t nx = uc - 20 + i * 18;
             if (ny > uy + 30) {
-                cv_rect(nx, ny, 6, 4, T_ACCENT);
-                cv_rect(nx + 5, ny - 9, 2, 11, T_ACCENT);
+                ww_disc(nx + 3, ny + 2, 3, WW_GOLD);
+                cv_rect(nx + 5, ny - 9, 2, 11, WW_ORANGE);
             }
         }
     }
