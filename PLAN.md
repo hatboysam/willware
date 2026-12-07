@@ -47,6 +47,13 @@ Felucca lineage only. Willware UI/engine is custom, but copy what works:
   that answers your theme, black keys = hold-effects, pieces = preset packs with
   key/tempo/voices/arc, Journey/Day evolution. Reference for lead-quantize +
   answer + long-form variation without losing safety.
+- **h1 / handy-1** (`jakehandy/h1` v0.4.0, MIT): the visual north star.
+  What we like: every instrument is a **living, playable animation** (16 bespoke
+  instruments, each with its own picture that moves with the notes), and
+  **whimsical per-instrument knob names** (COZY: DUST/WOW/MUFFLE/SWAY). Adopt:
+  evocative macro names per lead (done: ZING/FIZZ/ECHO/SPACE…), a distinct
+  visual identity per instrument, and animation that reacts to playing. Roadmap
+  below pushes toward bespoke per-instrument animation.
 - **Sloop** (`isod89/sloop-fm1`): live-groovebox reference only.
   What we like: 3 synth + drums split, layers, song sections + quick chain.
   Too power-user to copy UI from; useful for sequencer/song-mode implementation notes.
@@ -144,7 +151,15 @@ Work breakdown (each verifiable in the fast loop + emu):
 - **M1.4 Visual personality (IN PROGRESS).** OP-1 / OP-Z style goofy animation:
   a character that bobs and mouths on the beat, blinks, and sleeps when stopped.
   Draw only the animated region, redraw on discrete state change (not per frame).
-  Still no reading required. Later: more characters / pictogram tiles.
+  Still no reading required.
+  - Done: sway/arms/beat dots; key reactions (wide eyes, grin, hop, sparkles);
+    per-lead **whimsical macro names** (ZING/FIZZ/ECHO/SPACE, GLOW/SWELL/HALO/
+    SPACE, THUMP/BITE/DIRT/ECHO, SQUELCH/BITE/DIRT/ECHO, TWANG/RING/ECHO/SPACE…);
+    per-lead **body shapes** (round / tall / wide / spiky), full-screen knob
+    takeovers (sun / wobble / ripple / rocket).
+  - Next (h1 direction): each *instrument* gets a bespoke little animation that
+    reacts to its notes (strings vibrate, drums bounce, bells ring); pictogram
+    tiles instead of PACK/LEAD text; a cast of characters, one per pack.
 - **M1.5 Make it changeable.** PRESETS cycles lead voice (tile swaps); another
   control cycles packs. Then escape combo back to full Felucca.
 - **M1.6 Kid-proxy acceptance.** Scripted 60 s mash in emu: audio never

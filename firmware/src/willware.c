@@ -236,30 +236,30 @@ static uint8_t ww_mode = 1;
 typedef struct { const char *name; uint16_t param; int16_t lo, hi; } ww_macro_t;
 #define WW_MAC(nm, pm, lo_, hi_) { nm, pm, lo_, hi_ }
 static const ww_macro_t ww_macros[12][4] = {
-    { WW_MAC("BRIGHT", P_E4, 40, 120), WW_MAC("GRIT", P_E6, 0, 90),
-      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 0 SAW LEAD */
-    { WW_MAC("TONE", P_E4, 30, 110),   WW_MAC("SWELL", P_ATK, 0, 127),
-      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 1 SOFT PAD */
-    { WW_MAC("TONE", P_E4, 20, 110),   WW_MAC("BITE", P_E5, 0, 100),
-      WW_MAC("GRIT", P_E6, 0, 100),   WW_MAC("ECHO", P_DLY, 0, 80) },    /* 2 SQR BASS */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("BODY", P_E1, 0, 127),
-      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 3 PWM STR */
-    { WW_MAC("CUTOFF", P_E4, 20, 120), WW_MAC("RES", P_E5, 0, 120),
-      WW_MAC("GRIT", P_E6, 0, 100),   WW_MAC("ECHO", P_DLY, 0, 90) },    /* 4 ACID */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("DECAY", P_DEC, 0, 127),
-      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 5 SINE KEY */
-    { WW_MAC("CUTOFF", P_E4, 40, 120), WW_MAC("RES", P_E5, 0, 120),
-      WW_MAC("SWIRL", P_CHOR, 0, 90), WW_MAC("DELAY", P_DLY, 0, 90) },   /* 6 RAVE */
-    { WW_MAC("TONE", P_E4, 20, 110),   WW_MAC("GRIT", P_E6, 0, 100),
-      WW_MAC("ECHO", P_DLY, 0, 80),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 7 SUB BASS */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("DECAY", P_DEC, 0, 127),
-      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 8 PLUCK */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("RES", P_E5, 0, 110),
-      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 9 BRASS */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("NOISE", P_E3, 0, 120),
-      WW_MAC("ECHO", P_DLY, 0, 90),   WW_MAC("SPACE", P_REV, 0, 85) },   /* 10 WIND */
-    { WW_MAC("TONE", P_E4, 30, 120),   WW_MAC("SWELL", P_ATK, 0, 127),
-      WW_MAC("ECHO", P_CHOR, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },   /* 11 STRINGS */
+    { WW_MAC("ZING", P_E4, 40, 120),  WW_MAC("FIZZ", P_E6, 0, 90),
+      WW_MAC("ECHO", P_DLY, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },    /* 0 SAW LEAD */
+    { WW_MAC("GLOW", P_E4, 30, 110),  WW_MAC("SWELL", P_ATK, 0, 127),
+      WW_MAC("HALO", P_CHOR, 0, 90), WW_MAC("SPACE", P_REV, 0, 85) },    /* 1 SOFT PAD */
+    { WW_MAC("THUMP", P_E4, 20, 110), WW_MAC("BITE", P_E5, 0, 100),
+      WW_MAC("DIRT", P_E6, 0, 100),  WW_MAC("ECHO", P_DLY, 0, 80) },     /* 2 SQR BASS */
+    { WW_MAC("GLOW", P_E4, 30, 120),  WW_MAC("WIDTH", P_E1, 0, 127),
+      WW_MAC("HALO", P_CHOR, 0, 90), WW_MAC("SPACE", P_REV, 0, 85) },    /* 3 PWM STR */
+    { WW_MAC("SQUELCH", P_E4, 20, 120), WW_MAC("BITE", P_E5, 0, 120),
+      WW_MAC("DIRT", P_E6, 0, 100),  WW_MAC("ECHO", P_DLY, 0, 90) },     /* 4 ACID */
+    { WW_MAC("GLOW", P_E4, 30, 120),  WW_MAC("PLINK", P_DEC, 0, 127),
+      WW_MAC("HALO", P_CHOR, 0, 90), WW_MAC("SPACE", P_REV, 0, 85) },    /* 5 SINE KEY */
+    { WW_MAC("SWEEP", P_E4, 40, 120), WW_MAC("BITE", P_E5, 0, 120),
+      WW_MAC("HALO", P_CHOR, 0, 90), WW_MAC("ECHO", P_DLY, 0, 90) },     /* 6 RAVE */
+    { WW_MAC("THUMP", P_E4, 20, 110), WW_MAC("DIRT", P_E6, 0, 100),
+      WW_MAC("ECHO", P_DLY, 0, 80),  WW_MAC("SPACE", P_REV, 0, 85) },    /* 7 SUB BASS */
+    { WW_MAC("TWANG", P_E4, 30, 120), WW_MAC("RING", P_DEC, 0, 127),
+      WW_MAC("ECHO", P_DLY, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },    /* 8 PLUCK */
+    { WW_MAC("BLAZE", P_E4, 30, 120), WW_MAC("BITE", P_E5, 0, 110),
+      WW_MAC("ECHO", P_DLY, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },    /* 9 BRASS */
+    { WW_MAC("BREEZE", P_E4, 30, 120), WW_MAC("RUSH", P_E3, 0, 120),
+      WW_MAC("ECHO", P_DLY, 0, 90),  WW_MAC("SPACE", P_REV, 0, 85) },    /* 10 WIND */
+    { WW_MAC("GLOW", P_E4, 30, 120),  WW_MAC("SWELL", P_ATK, 0, 127),
+      WW_MAC("HALO", P_CHOR, 0, 90), WW_MAC("SPACE", P_REV, 0, 85) },    /* 11 STRINGS */
 };
 
 static const ww_macro_t *ww_lead_macros(void)
@@ -268,6 +268,22 @@ static const ww_macro_t *ww_lead_macros(void)
     if (pi < 0 || pi >= 12)
         pi = 0;
     return ww_macros[pi];
+}
+
+/* each lead has a body: 0 round, 1 tall, 2 wide, 3 spiky */
+static uint8_t ww_shape(void)
+{
+    int32_t pi = trk[WW_LEAD_TRK].preset;
+    switch (pi) {
+    case 2: case 7: case 10:
+        return 1;                        /* basses, wind: tall */
+    case 9:
+        return 2;                        /* brass: wide */
+    case 0: case 4: case 6: case 8:
+        return 3;                        /* lead/acid/rave/pluck: spiky */
+    default:
+        return 0;                        /* pads, keys, strings: round */
+    }
 }
 
 /* full-screen takeover animation while a knob is turned */
@@ -342,22 +358,60 @@ static void ww_ui_pack_step(int32_t s)
 /* the animated buddy: bobs and mouths on the beat, blinks, sleeps when stopped.
  * Drawn into its own region only, so the static chrome is never repainted. */
 static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, int32_t eyeh,
-                         int32_t dot, uint8_t playing)
+                         int32_t dot, uint8_t playing, uint8_t keys)
 {
-    int32_t i;
+    int32_t i, bx, by, bw, bh, r, ex, ey, cy;
+    uint8_t sh = ww_shape();
     cv_begin(160, 100, T_BG);
+
     /* four beat dots (light up in sequence while playing) */
     for (i = 0; i < 4; i++)
-        cv_rect(50 + i * 16, 92, 8, 6, (playing && i == dot) ? T_ACCENT : T_DIM);
-    /* arms (raise on the beat) */
-    cv_rect(18, 42 + arm + bob, 12, 18, T_THEME);
-    cv_rect(130, 42 + arm + bob, 12, 18, T_THEME);
-    /* body (sways side to side) */
-    cv_rrect(30 + sway, 8 + bob, 100, 76, 26, T_THEME, T_BG);
-    cv_rect(78 + sway, 2 + bob, 4, 8, T_ACCENT);            /* antenna */
-    cv_rect(62 + sway, 36 + bob, 10, eyeh, T_INK);          /* eyes */
-    cv_rect(88 + sway, 36 + bob, 10, eyeh, T_INK);
-    cv_rect(70 + sway, 66 + bob, 20, mouth, T_INK);         /* mouth */
+        cv_rect(50 + i * 16, 94, 8, 5, (playing && i == dot) ? T_ACCENT : T_DIM);
+
+    switch (sh) {
+    case 1: bx = 46; by = 2;  bw = 68;  bh = 84; r = 24; break;   /* tall */
+    case 2: bx = 20; by = 22; bw = 120; bh = 54; r = 24; break;   /* wide */
+    case 3: bx = 34; by = 10; bw = 92;  bh = 70; r = 22; break;   /* spiky */
+    default: bx = 30; by = 8; bw = 100; bh = 74; r = 26; break;   /* round */
+    }
+    bx += sway;
+    by += bob;
+
+    /* arms, out to the body's sides, raising on the beat */
+    cv_rect(bx - 14, by + 34 + arm, 12, 16, T_THEME);
+    cv_rect(bx + bw + 2, by + 34 + arm, 12, 16, T_THEME);
+
+    cv_rrect(bx, by, bw, bh, r, T_THEME, T_BG);
+
+    /* head decoration per shape */
+    if (sh == 1)                                  /* tall: halo */
+        cv_rect(bx + bw / 2 - 11, by - 6, 22, 3, T_ACCENT);
+    else if (sh == 2) {                           /* wide: ears */
+        cv_rect(bx - 8, by + 16, 8, 16, T_THEME);
+        cv_rect(bx + bw, by + 16, 8, 16, T_THEME);
+    } else {                                      /* round/spiky: antenna (+ horns) */
+        cv_rect(bx + bw / 2 - 2, by - 7, 4, 9, T_ACCENT);
+        if (sh == 3) {
+            cv_rect(bx + 4, by - 2, 8, 8, T_ACCENT);
+            cv_rect(bx + bw - 12, by - 2, 8, 8, T_ACCENT);
+        }
+    }
+
+    /* eyes and mouth, placed by the body's centre */
+    ex = bx + bw / 2;
+    ey = by + bh / 3;
+    cy = by + bh * 2 / 3;
+    cv_rect(ex - 20, ey, 10, eyeh, T_INK);
+    cv_rect(ex + 10, ey, 10, eyeh, T_INK);
+    cv_rect(ex - 10, cy, 20, mouth, T_INK);
+
+    /* little sparkles while a key is held */
+    if (keys) {
+        cv_rect(bx - 2, by - 16, 4, 4, T_ACCENT);
+        cv_rect(bx + bw - 2, by - 12, 4, 4, T_ACCENT);
+        cv_rect(bx - 4, by + bh + 2, 4, 4, T_ACCENT);
+        cv_rect(bx + bw + 2, by + bh - 2, 4, 4, T_ACCENT);
+    }
     cv_blit(40, 34);
 }
 
@@ -545,7 +599,7 @@ static int ww_ui_draw(void)
                (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
         if (csig != ww_csig) {
             ww_csig = csig;
-            ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing);
+            ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing, (uint8_t)keys);
         }
     }
     return 1;
