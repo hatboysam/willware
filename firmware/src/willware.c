@@ -27,6 +27,45 @@ static const ww_packdef_t ww_packs[] = {
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
 
+/* vivid fixed colours (RGB565, no palette) for the showcase instruments */
+#define WW_RGB(r, g, b) ((uint16_t)((((uint32_t)(r) & 0xF8u) << 8) | (((uint32_t)(g) & 0xFCu) << 3) | (((uint32_t)(b) & 0xF8u) >> 3)))
+#define WW_WOOD      WW_RGB(168, 104, 48)
+#define WW_WOOD_DK   WW_RGB(110, 62, 28)
+#define WW_CREAM     WW_RGB(240, 214, 168)
+#define WW_FRET      WW_RGB(60, 40, 30)
+#define WW_STRING    WW_RGB(236, 238, 246)
+#define WW_HOLE      WW_RGB(26, 18, 14)
+#define WW_GOLD      WW_RGB(255, 200, 70)
+#define WW_ORANGE    WW_RGB(255, 150, 50)
+#define WW_STAGE     WW_RGB(28, 30, 64)
+#define WW_METAL     WW_RGB(196, 206, 222)
+#define WW_METAL_DK  WW_RGB(120, 132, 154)
+#define WW_DOME      WW_RGB(40, 206, 226)
+#define WW_DOME_LT   WW_RGB(170, 244, 252)
+#define WW_DARK      WW_RGB(22, 22, 34)
+#define WW_WHITE     WW_RGB(246, 246, 250)
+#define WW_YELLOW    WW_RGB(255, 228, 92)
+#define WW_RED       WW_RGB(255, 86, 86)
+#define WW_GREEN     WW_RGB(96, 240, 128)
+#define WW_CYAN      WW_RGB(96, 220, 255)
+#define WW_BEAM      WW_RGB(46, 150, 190)
+#define WW_NEBULA    WW_RGB(46, 24, 68)
+#define WW_PURPLE    WW_RGB(198, 120, 255)
+#define WW_PINK      WW_RGB(255, 120, 170)
+
+static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t dy, s;
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = r * r - dy * dy;
+        s = 0;
+        while ((s + 1) * (s + 1) <= w && s < r)
+            s++;
+        cv_rect(cx - s, cy + dy, 2 * s, 1, c);
+    }
+}
+
+
 /* clear a track's 64 steps without memset (host + firmware safe) */
 static void ww_clear_steps(track_t *t)
 {
@@ -450,17 +489,23 @@ static void ww_draw_static(void)
     }
     cv_blit(124, 148);
 
-    /* four macro "buttons": a coloured dot and its name (no levels shown) */
-    cv_begin(240, 44, T_BG);
+    /* four cute knobs: vivid colours, labels centred under each */
+    cv_begin(240, 46, T_BG);
     {
+        static const uint16_t KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
         const ww_macro_t *m = ww_lead_macros();
         for (k = 0; k < 4u; k++) {
-            int32_t x = (int32_t)k * 60 + 8;
-            uint16_t col = k == 0 ? T_THEME : k == 1 ? T_ACCENT : k == 2 ? T_KEY : T_SEL;
-            cv_rrect(x + 12, 2, 20, 20, 10, col, T_BG);
+            int32_t cx = (int32_t)k * 60 + 30, cy = 13, tw, tx;
             if (k == ww_last_k)
-                cv_frame(x + 10, 0, 24, 24, T_TEXT);
-            cv_text(x, 26, &AF_S, m[k].name, T_MID);
+                ww_disc(cx, cy, 14, WW_WHITE);          /* ring on the knob just turned */
+            ww_disc(cx, cy, 11, KCOL[k]);
+            ww_disc(cx - 4, cy - 4, 3, WW_DOME_LT);     /* gloss */
+            cv_rect(cx - 1, cy - 7, 2, 6, WW_DARK);     /* pointer */
+            tw = text_w(&AF_S, m[k].name);
+            tx = cx - tw / 2;
+            if (tx < (int32_t)k * 60)
+                tx = (int32_t)k * 60;
+            cv_text(tx, 28, &AF_S, m[k].name, T_TEXT);
         }
     }
     cv_blit(0, 190);
@@ -481,42 +526,6 @@ static int32_t ww_wave(uint32_t t, uint32_t period, int32_t amp)
 
 /* PLUCK: a guitar, strings waving, notes floating up while you play.
  * Canvas 200x118 at (20,26). */
-
-/* vivid fixed colours (RGB565, no palette) for the showcase instruments */
-#define WW_RGB(r, g, b) ((uint16_t)((((uint32_t)(r) & 0xF8u) << 8) | (((uint32_t)(g) & 0xFCu) << 3) | (((uint32_t)(b) & 0xF8u) >> 3)))
-#define WW_WOOD      WW_RGB(168, 104, 48)
-#define WW_WOOD_DK   WW_RGB(110, 62, 28)
-#define WW_CREAM     WW_RGB(240, 214, 168)
-#define WW_FRET      WW_RGB(60, 40, 30)
-#define WW_STRING    WW_RGB(236, 238, 246)
-#define WW_HOLE      WW_RGB(26, 18, 14)
-#define WW_GOLD      WW_RGB(255, 200, 70)
-#define WW_ORANGE    WW_RGB(255, 150, 50)
-#define WW_STAGE     WW_RGB(28, 30, 64)
-#define WW_METAL     WW_RGB(196, 206, 222)
-#define WW_METAL_DK  WW_RGB(120, 132, 154)
-#define WW_DOME      WW_RGB(40, 206, 226)
-#define WW_DOME_LT   WW_RGB(170, 244, 252)
-#define WW_DARK      WW_RGB(22, 22, 34)
-#define WW_WHITE     WW_RGB(246, 246, 250)
-#define WW_YELLOW    WW_RGB(255, 228, 92)
-#define WW_RED       WW_RGB(255, 86, 86)
-#define WW_GREEN     WW_RGB(96, 240, 128)
-#define WW_CYAN      WW_RGB(96, 220, 255)
-#define WW_BEAM      WW_RGB(46, 150, 190)
-#define WW_NEBULA    WW_RGB(46, 24, 68)
-
-static void ww_disc(int32_t cx, int32_t cy, int32_t r, uint16_t c)
-{
-    int32_t dy, s;
-    for (dy = -r; dy <= r; dy++) {
-        int32_t w = r * r - dy * dy;
-        s = 0;
-        while ((s + 1) * (s + 1) <= w && s < r)
-            s++;
-        cv_rect(cx - s, cy + dy, 2 * s, 1, c);
-    }
-}
 
 static void ww_draw_guitar(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
