@@ -745,6 +745,70 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
     cv_blit(20, 26);
 }
 
+/* SINE KEY: an upright piano lights its keys to the beat, a cat keeps time on top */
+static void ww_draw_piano(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
+{
+    static const uint8_t BK[9] = { 6, 15, 33, 42, 51, 69, 78, 96, 105 };
+    int32_t i, px = 92 + sway;
+    uint32_t ph = t / 120u;
+    int32_t catx = px + 34, caty = 10 + bob - (keys ? 3 : 0);
+    cv_begin(200, 118, T_BG);
+    cv_rect(0, 86, 200, 32, WW_STAGE);                    /* stage glow */
+    cv_rect(px - 62, 104, 124, 5, WW_WOOD_DK);            /* shadow */
+    cv_rrect(px - 60, 26 + bob, 120, 80, 8, WW_WOOD_DK, T_BG);
+    cv_rrect(px - 54, 32 + bob, 108, 64, 6, WW_WOOD, T_BG);
+    cv_rect(px - 52, 30 + bob, 104, 3, WW_CREAM);         /* top edge */
+    cv_rect(px - 24, 38 + bob, 48, 20, WW_CREAM);         /* music sheet */
+    for (i = 0; i < 3; i++)
+        cv_rect(px - 20, 43 + i * 5 + bob, 40, 1, WW_FRET);
+    cv_rect(px - 56, 84 + bob, 112, 16, WW_CREAM);        /* keyboard */
+    for (i = 0; i <= 12; i++)
+        cv_rect(px - 56 + i * 9, 84 + bob, 1, 16, WW_FRET);
+    for (i = 0; i < 9; i++)
+        cv_rect(px - 56 + BK[i], 84 + bob, 5, 9, WW_DARK);
+    if (playing || keys) {                                /* keys light to the beat */
+        int32_t base = (int32_t)(ph % 3u) * 2;
+        for (i = 0; i < 3; i++) {
+            int32_t ki = (base + i * 4) % 12;
+            cv_rect(px - 56 + ki * 9 + 1, 84 + bob, 8, 16, WW_GOLD);
+            if (keys)
+                cv_rect(px - 56 + ki * 9 + 1, 86 + bob, 8, 3, WW_YELLOW);
+        }
+    }
+    ww_disc(catx, caty + 10, 10, WW_ORANGE);              /* cat body */
+    ww_disc(catx - 3, caty + 13, 4, WW_CREAM);            /* belly */
+    ww_disc(catx, caty, 9, WW_ORANGE);                    /* head */
+    cv_rect(catx - 9, caty - 6, 4, 7, WW_ORANGE);         /* ears */
+    cv_rect(catx + 5, caty - 6, 4, 7, WW_ORANGE);
+    cv_rect(catx - 8, caty - 6, 2, 3, WW_PINK);
+    cv_rect(catx + 6, caty - 6, 2, 3, WW_PINK);
+    if (keys || ((t / 500u) % 7u == 0u)) {                /* wide eyes when playing, else blink */
+        ww_disc(catx - 3, caty, 2, WW_DARK);
+        ww_disc(catx + 3, caty, 2, WW_DARK);
+    } else {
+        cv_rect(catx - 5, caty, 4, 1, WW_DARK);
+        cv_rect(catx + 1, caty, 4, 1, WW_DARK);
+    }
+    ww_disc(catx, caty + 3, 1, WW_PINK);                  /* nose */
+    for (i = 0; i < 5; i++) {                              /* waving tail */
+        int32_t tx = catx + 9 + i * 3;
+        int32_t ty = caty + 15 + ww_wave(t + (uint32_t)i * 40u, 90u, 4);
+        ww_disc(tx, ty, 2, WW_ORANGE);
+    }
+    if (keys) {                                            /* floating notes */
+        for (i = 0; i < 3; i++) {
+            uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 16u;
+            int32_t ny = 50 - (int32_t)q * 4;
+            int32_t nx = 150 + i * 12;
+            if (ny > 2) {
+                ww_disc(nx + 3, ny + 2, 4, WW_GOLD);
+                cv_rect(nx + 6, ny - 11, 2, 13, WW_ORANGE);
+            }
+        }
+    }
+    cv_blit(20, 26);
+}
+
 /* full-screen takeover while a knob turns. Drawn straight on the panel
  * (lcd_fill), so it may take the whole 240x240. */
 /* the character reacts to a knob turn, contained to its region */
@@ -853,7 +917,7 @@ static int ww_ui_draw(void)
         int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
         int32_t sway = 0, arm = 0, dot = 0;
         int32_t pi = trk[WW_LEAD_TRK].preset;
-        uint8_t special = (uint8_t)(pi == 0 || pi == 8);   /* SAW LEAD: UFO, PLUCK: guitar */
+        uint8_t special = (uint8_t)(pi == 0 || pi == 5 || pi == 8);   /* SAW LEAD: UFO, SINE KEY: piano, PLUCK: guitar */
         if (song.playing && beat) {
             sway = (ph < beat / 2u) ? -3 : 3;       /* side-to-side sway */
             arm = (ph < beat / 5u) ? -8 : 0;        /* arms raise on the beat */
@@ -872,6 +936,8 @@ static int ww_ui_draw(void)
                 ww_csig = csig;
                 if (pi == 8)
                     ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+                else if (pi == 5)
+                    ww_draw_piano(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
                 else
                     ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
             }
