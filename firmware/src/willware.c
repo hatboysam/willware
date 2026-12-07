@@ -22,10 +22,10 @@ typedef struct {
     uint8_t leng;
 } ww_packdef_t;
 static const ww_packdef_t ww_packs[] = {
-    { "TECHNO", 128, 4, { 0 /*SAW LEAD*/, 4 /*ACID*/, 6 /*RAVE*/, 8 /*PLUCK*/ }, 0 },
-    { "HOUSE",  122, 4, { 0 /*SAW LEAD*/, 5 /*SINE KEY*/, 3 /*PWM STR*/, 8 /*PLUCK*/ }, 1 },
-    { "SAMBA",  100, 4, { 8 /*PLUCK*/, 5 /*SINE KEY*/, 11 /*STRINGS*/, 9 /*BRASS*/ }, 0 },
-    { "ROCK",   112, 1, { 0 /*SAW LEAD: e-guitar*/ }, 0 },
+    { "TECHNO", 130, 4, { 0 /*SAW LEAD*/, 4 /*ACID*/, 6 /*RAVE*/, 8 /*PLUCK*/ }, 0 },
+    { "HOUSE",  124, 4, { 0 /*SAW LEAD*/, 5 /*SINE KEY*/, 3 /*PWM STR*/, 8 /*PLUCK*/ }, 1 },
+    { "SAMBA",  104, 4, { 8 /*PLUCK*/, 5 /*SINE KEY*/, 11 /*STRINGS*/, 9 /*BRASS*/ }, 0 },
+    { "ROCK",   120, 1, { 0 /*SAW LEAD: e-guitar*/ }, 0 },
 };
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
@@ -152,6 +152,7 @@ static void ww_common(track_t *t)
     t->p[P_VOICE] = V_POLY;
     t->p[P_GLIDE] = 0;
     t->p[P_DIST] = 0;
+    t->p[P_ITYPE] = 0;              /* no insert */
     t->p[P_CHOR] = 0;
     t->p[P_DLY] = 0;
     t->p[P_REV] = 0;
@@ -196,16 +197,27 @@ static void ww_chord(track_t *t, uint32_t s, uint8_t a, uint8_t b, uint8_t c)
     ww_note(t, s, v, 3);
 }
 
-/* pack 0: "Techno" in A minor, 128 BPM. drums/bass/chords loop; lead live + scale-locked.
- * Drums: 4-on-floor kick, clap 2&4, offbeat open hats, quiet 16th closed hats.
- * Bass: offbeat acid 8ths (ACID preset, mono, resonance). Chords: short Am stabs.
- * Lead: SAW LEAD, unison + detune + drive + sends, so it cuts through. */
+/* groove helpers: stack drum lanes on a step, set velocity, accent a lane or a
+ * note (127), and slide a bass note into the next one */
+static void ww_addhit(track_t *t, uint32_t s, uint32_t mask)
+{
+    t->step[s].time = ST_NOTE;
+    t->step[s].hit |= (uint8_t)mask;
+    if (!t->step[s].vel)
+        t->step[s].vel = 110;
+}
+static void ww_vel(track_t *t, uint32_t s, uint32_t v) { t->step[s].vel = (uint8_t)v; }
+static void ww_acc(track_t *t, uint32_t s, uint32_t mask) { t->step[s].acc |= (uint8_t)mask; }
+static void ww_nacc(track_t *t, uint32_t s) { t->step[s].flags |= SF_ACCENT; }
+static void ww_slide(track_t *t, uint32_t s) { t->step[s].flags |= SF_SLIDE; }
+
 static void ww_apply_pack(uint8_t pack)
 {
     track_t *d, *b, *c, *l;
+    uint32_t i;
     ww_pack = (uint8_t)(pack % WW_NPACK);
 
-    for (uint32_t i = 0; i < NTRK; i++) {
+    for (i = 0; i < NTRK; i++) {
         ww_clear_steps(&trk[i]);
         ww_common(&trk[i]);
     }
@@ -214,71 +226,127 @@ static void ww_apply_pack(uint8_t pack)
     d = &trk[0];
     ww_sound(d, ENGI_DRUM, 0);
     d->p[P_LEVEL] = 112;
-    d->p[P_LN0] = 127;              /* kick: loudest */
-    d->p[P_LN1] = 90;
-    d->p[P_LN2] = 100;              /* clap */
-    d->p[P_LN3] = 52;               /* closed hat: quiet 16ths */
-    d->p[P_LN4] = 88;               /* open hat: offbeat */
-    d->p[P_LN5] = 90;
-    d->p[P_LN6] = 70;
-    d->p[P_LN7] = 90;
-    /* per-pack groove: drums, bass, chords */
     b = &trk[1];
     c = &trk[2];
-    if (ww_pack == 0) {             /* TECHNO: 4-floor, offbeat acid bass, beat stabs */
-        ww_hits(d, 0, 0x1);  ww_hits(d, 4, 0x1);  ww_hits(d, 8, 0x1);  ww_hits(d, 12, 0x1);
-        ww_hits(d, 4, 0x5);  ww_hits(d, 12, 0x5);
-        ww_hits(d, 2, 0x10); ww_hits(d, 6, 0x10); ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10);
-        ww_hits(d, 1, 0x8);  ww_hits(d, 3, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
-        ww_hits(d, 9, 0x8);  ww_hits(d, 11, 0x8); ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
-        ww_sound(b, 0, 4 /* ACID */);
-        b->p[P_LEVEL] = 104; b->p[P_E4] = 68; b->p[P_E5] = 100; b->p[P_E6] = 28; b->p[P_GLIDE] = 8;
-        ww_note1(b, 2, 45); ww_note1(b, 6, 45); ww_note1(b, 10, 45); ww_note1(b, 14, 57);
-        ww_sound(c, 0, 3 /* PWM STR */);
-        c->p[P_LEVEL] = 72; c->p[P_SGATE] = 38;
-        ww_chord(c, 4, 57, 60, 64); ww_chord(c, 12, 57, 60, 64);
-    } else if (ww_pack == 1) {      /* HOUSE: bass on beats, offbeat chord stabs */
-        ww_hits(d, 0, 0x1);  ww_hits(d, 4, 0x1);  ww_hits(d, 8, 0x1);  ww_hits(d, 12, 0x1);
-        ww_hits(d, 4, 0x5);  ww_hits(d, 12, 0x5);
-        ww_hits(d, 2, 0x10); ww_hits(d, 6, 0x10); ww_hits(d, 10, 0x10); ww_hits(d, 14, 0x10);
-        ww_hits(d, 1, 0x8);  ww_hits(d, 3, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 7, 0x8);
-        ww_hits(d, 9, 0x8);  ww_hits(d, 11, 0x8); ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
-        ww_sound(b, 0, 2 /* SQR BASS */);
-        b->p[P_LEVEL] = 102; b->p[P_E4] = 58; b->p[P_E5] = 40;
-        ww_note1(b, 0, 45); ww_note1(b, 4, 45); ww_note1(b, 8, 48); ww_note1(b, 12, 43);
-        ww_sound(c, 0, 3 /* PWM STR */);
-        c->p[P_LEVEL] = 76; c->p[P_SGATE] = 34;
-        ww_chord(c, 2, 57, 60, 64); ww_chord(c, 6, 57, 60, 64);
-        ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 57, 60, 64);
-    } else if (ww_pack == 2) {      /* SAMBA: acoustic percussion + plucked chords, no synths */
-        d->p[P_LN0] = 120; d->p[P_LN2] = 0; d->p[P_LN3] = 60;
-        d->p[P_LN4] = 40;  d->p[P_LN5] = 95; d->p[P_LN6] = 90;
-        ww_hits(d, 0, 0x1);  ww_hits(d, 8, 0x1);                       /* kick 1 & 3 */
-        ww_hits(d, 3, 0x40); ww_hits(d, 6, 0x40); ww_hits(d, 11, 0x40); /* rim syncopation */
-        ww_hits(d, 2, 0x8);  ww_hits(d, 5, 0x8);  ww_hits(d, 9, 0x8);
-        ww_hits(d, 13, 0x8); ww_hits(d, 15, 0x8);
-        ww_hits(d, 4, 0x20); ww_hits(d, 12, 0x20);                     /* toms */
-        ww_sound(b, 0, 5 /* SINE KEY */);                              /* mellow upright bass */
-        b->p[P_LEVEL] = 100; b->p[P_E4] = 70; b->p[P_E5] = 10;
-        ww_note1(b, 0, 45); ww_note1(b, 4, 48); ww_note1(b, 8, 45); ww_note1(b, 12, 43);
-        ww_sound(c, 0, 8 /* PLUCK */);                                 /* nylon-guitar feel */
-        c->p[P_LEVEL] = 78; c->p[P_SGATE] = 70;
-        ww_chord(c, 2, 57, 60, 64); ww_chord(c, 6, 57, 60, 64);
-        ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 57, 60, 64);
-    } else {                        /* ROCK: backbeat, driving bass, chugging power chords */
-        ww_hits(d, 0, 0x1);  ww_hits(d, 8, 0x1);  ww_hits(d, 10, 0x1);
-        ww_hits(d, 4, 0x2);  ww_hits(d, 12, 0x2);                      /* snare 2 & 4 */
-        ww_hits(d, 0, 0x8);  ww_hits(d, 2, 0x8);  ww_hits(d, 4, 0x8);  ww_hits(d, 6, 0x8);
-        ww_hits(d, 8, 0x8);  ww_hits(d, 10, 0x8); ww_hits(d, 12, 0x8); ww_hits(d, 14, 0x8);
-        ww_hits(d, 14, 0x10);                                          /* open hat lift */
-        ww_sound(b, 0, 2 /* SQR BASS */);                              /* driving eighth-note bass */
-        b->p[P_LEVEL] = 104; b->p[P_E6] = 42;
-        ww_note1(b, 0, 45);  ww_note1(b, 2, 45);  ww_note1(b, 4, 45);  ww_note1(b, 6, 48);
-        ww_note1(b, 8, 45);  ww_note1(b, 10, 43); ww_note1(b, 12, 43); ww_note1(b, 14, 45);
-        ww_sound(c, 0, 3 /* PWM STR */);                               /* power chords, chugging */
-        c->p[P_LEVEL] = 76; c->p[P_SGATE] = 34; c->p[P_E6] = 70;
-        ww_chord(c, 0, 45, 52, 57);  ww_chord(c, 4, 45, 52, 57);
-        ww_chord(c, 8, 43, 50, 55);  ww_chord(c, 12, 43, 50, 55);
+    if (ww_pack == 0) {             /* TECHNO: four-floor, acid 303, rave stabs */
+        d->p[P_LN0] = 127; d->p[P_LN1] = 90;  d->p[P_LN2] = 100;
+        d->p[P_LN3] = 52;  d->p[P_LN4] = 82;  d->p[P_LN5] = 74;
+        d->p[P_LN6] = 78;  d->p[P_LN7] = 90;
+        for (i = 0; i < 16u; i++)
+            ww_addhit(d, i, 0x8);                      /* rolling closed 16ths */
+        for (i = 0; i < 16u; i += 4)
+            ww_addhit(d, i, 0x1);                      /* four on the floor */
+        for (i = 2; i < 16u; i += 4) {
+            ww_addhit(d, i, 0x10);                     /* open hat offbeats */
+            ww_acc(d, i, 0x18);
+        }
+        ww_addhit(d, 4, 0x4); ww_addhit(d, 12, 0x4);   /* clap 2 & 4 */
+        ww_addhit(d, 7, 0x40); ww_addhit(d, 15, 0x40); /* rim pickups */
+        ww_acc(d, 4, 0x1); ww_acc(d, 12, 0x1);         /* kick lift */
+        ww_sound(b, 0, 4 /* ACID */);                  /* 303 line */
+        b->p[P_LEVEL] = 104; b->p[P_E4] = 58; b->p[P_E5] = 108;
+        b->p[P_E6] = 44; b->p[P_SGATE] = 50; b->p[P_GLIDE] = 12; b->p[P_DIST] = 30;
+        {
+            static const uint8_t AC[16] = {45,45,57,45, 48,45,52,45,
+                                           45,45,57,45, 48,43,52,45};
+            for (i = 0; i < 16u; i++) {
+                ww_note1(b, i, AC[i]);
+                ww_vel(b, i, (i % 4u) == 0u ? 116u : 92u);
+                if (i == 2u || i == 7u || i == 15u)
+                    ww_slide(b, i);
+            }
+        }
+        ww_sound(c, 0, 3 /* PWM STR */);               /* Am7 rave stab */
+        c->p[P_LEVEL] = 70; c->p[P_SGATE] = 28; c->p[P_E4] = 82; c->p[P_E6] = 26;
+        ww_chord(c, 4, 60, 64, 67);  ww_chord(c, 12, 60, 64, 67);
+        ww_chord(c, 14, 57, 60, 64);
+        ww_nacc(c, 4); ww_nacc(c, 12);
+    } else if (ww_pack == 1) {      /* HOUSE: four-floor, offbeat keys, pumping bass */
+        d->p[P_LN0] = 127; d->p[P_LN1] = 96;  d->p[P_LN2] = 108;
+        d->p[P_LN3] = 50;  d->p[P_LN4] = 86;  d->p[P_LN5] = 80;
+        d->p[P_LN6] = 76;  d->p[P_LN7] = 82;
+        for (i = 0; i < 16u; i += 2)
+            ww_addhit(d, i, 0x8);                      /* shaker 8ths */
+        for (i = 0; i < 16u; i += 4)
+            ww_addhit(d, i, 0x1);
+        for (i = 2; i < 16u; i += 4) {
+            ww_addhit(d, i, 0x10);                     /* open hat offbeats */
+            ww_acc(d, i, 0x18);
+        }
+        ww_addhit(d, 4, 0x4);  ww_addhit(d, 12, 0x4);  /* clap 2 & 4 */
+        ww_addhit(d, 6, 0x40); ww_addhit(d, 14, 0x80); /* rim / cowbell answer */
+        ww_sound(b, 0, 2 /* SQR BASS */);              /* walking house bass */
+        b->p[P_LEVEL] = 106; b->p[P_E4] = 52; b->p[P_E5] = 22;
+        b->p[P_E6] = 22; b->p[P_SGATE] = 38;
+        {
+            static const uint8_t HB[8] = {45,45,48,45,43,43,41,40}; /* A A C A G G F E */
+            for (i = 0; i < 8u; i++) {
+                ww_note1(b, i * 2u, HB[i]);
+                ww_vel(b, i * 2u, (i & 1u) ? 88u : 112u);
+            }
+        }
+        ww_sound(c, 0, 3 /* PWM STR */);               /* offbeat 7th stabs */
+        c->p[P_LEVEL] = 74; c->p[P_SGATE] = 26; c->p[P_E4] = 84; c->p[P_E6] = 22;
+        ww_chord(c, 2, 60, 64, 67);  ww_chord(c, 6, 60, 64, 67);   /* Am7 */
+        ww_chord(c, 10, 55, 59, 62); ww_chord(c, 14, 55, 59, 62);  /* Gm7 */
+        ww_nacc(c, 2); ww_nacc(c, 10);
+    } else if (ww_pack == 2) {      /* SAMBA: surdo 1-2, caixa 16ths, nylon guitar */
+        d->p[P_LN0] = 122; d->p[P_LN1] = 88; d->p[P_LN2] = 0;
+        d->p[P_LN3] = 44;  d->p[P_LN4] = 0;  d->p[P_LN5] = 86;
+        d->p[P_LN6] = 84;  d->p[P_LN7] = 78;
+        ww_addhit(d, 0, 0x1);  ww_addhit(d, 8, 0x1);   /* surdo 1 (light) */
+        ww_addhit(d, 4, 0x1);  ww_addhit(d, 12, 0x1);  /* surdo 2 (heavy) */
+        ww_acc(d, 4, 0x1);     ww_acc(d, 12, 0x1);
+        for (i = 0; i < 16u; i++) {
+            ww_addhit(d, i, 0x8);                      /* caixa / ganza 16ths */
+            if ((i & 3u) == 3u)
+                ww_acc(d, i, 0x8);                     /* accent before each beat */
+        }
+        for (i = 0; i < 16u; i += 3)                   /* agogo 3-3-2 feel */
+            ww_addhit(d, i, 0x80);
+        ww_addhit(d, 3, 0x40);  ww_addhit(d, 11, 0x40); /* tamborim / rim */
+        ww_addhit(d, 6, 0x20);  ww_addhit(d, 14, 0x20); /* surdo resposta (tom) */
+        ww_sound(b, 0, 5 /* SINE KEY */);              /* upright bass */
+        b->p[P_LEVEL] = 102; b->p[P_E4] = 70; b->p[P_SGATE] = 42; b->p[P_GLIDE] = 6;
+        ww_note1(b, 0, 45);  ww_note1(b, 3, 45);
+        ww_note1(b, 6, 52);  ww_note1(b, 8, 45);
+        ww_note1(b, 11, 48); ww_note1(b, 14, 43);
+        ww_sound(c, 0, 8 /* PLUCK */);                 /* cavaquinho / nylon guitar */
+        c->p[P_LEVEL] = 78; c->p[P_SGATE] = 55;
+        ww_chord(c, 2, 57, 60, 64);  ww_chord(c, 6, 55, 59, 62);
+        ww_chord(c, 10, 57, 60, 64); ww_chord(c, 14, 55, 59, 62);
+        ww_nacc(c, 6); ww_nacc(c, 14);
+        b->p[P_SSWING] = 18; c->p[P_SSWING] = 12;       /* samba lilt */
+    } else {                        /* ROCK: backbeat, power chords, driving bass */
+        d->p[P_LN0] = 127; d->p[P_LN1] = 112; d->p[P_LN2] = 0;
+        d->p[P_LN3] = 52;  d->p[P_LN4] = 82;  d->p[P_LN5] = 96;
+        d->p[P_LN6] = 0;   d->p[P_LN7] = 92;
+        ww_addhit(d, 0, 0x1);  ww_addhit(d, 8, 0x1);   /* 1 & 3 */
+        ww_addhit(d, 10, 0x1);                         /* push on the & of 3 */
+        ww_addhit(d, 4, 0x2);  ww_addhit(d, 12, 0x2);  /* backbeat 2 & 4 */
+        ww_acc(d, 4, 0x2);     ww_acc(d, 12, 0x2);
+        for (i = 0; i < 16u; i += 2)
+            ww_addhit(d, i, 0x8);                      /* eighth hats */
+        ww_addhit(d, 14, 0x10);                        /* open hat lift */
+        ww_addhit(d, 0, 0x80);                         /* crash/bell on the 1 */
+        ww_addhit(d, 15, 0x22);                        /* snare+tom fill */
+        ww_sound(b, 0, 2 /* SQR BASS */);              /* root eighths */
+        b->p[P_LEVEL] = 106; b->p[P_E4] = 62; b->p[P_E5] = 30; b->p[P_E6] = 46;
+        b->p[P_SGATE] = 46;
+        {
+            static const uint8_t RB[8] = {45,45,43,43,50,50,45,45}; /* A A G G D D A A */
+            for (i = 0; i < 8u; i++) {
+                ww_note1(b, i * 2u, RB[i]);
+                ww_vel(b, i * 2u, (i & 1u) ? 94u : 114u);
+            }
+        }
+        ww_sound(c, 0, 3 /* PWM STR */);               /* A5 G5 D5 A5 */
+        c->p[P_LEVEL] = 78; c->p[P_SGATE] = 34; c->p[P_E6] = 82; c->p[P_DIST] = 44;
+        ww_chord(c, 0, 45, 52, 57);  ww_chord(c, 4, 43, 50, 55);
+        ww_chord(c, 8, 50, 57, 62);  ww_chord(c, 12, 45, 52, 57);
+        ww_chord(c, 3, 45, 52, 57);  ww_chord(c, 7, 43, 50, 55);   /* chugs */
+        ww_chord(c, 11, 50, 57, 62); ww_chord(c, 15, 45, 52, 57);
+        ww_nacc(c, 0); ww_nacc(c, 8);
     }
 
     /* T4 lead: live, scale-locked, voice from the pack's own genre list */
