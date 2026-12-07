@@ -24,7 +24,7 @@ typedef struct {
 static const ww_packdef_t ww_packs[] = {
     { "TECHNO", 130, 4, { 0 /*SAW LEAD*/, 4 /*ACID*/, 6 /*RAVE*/, 8 /*PLUCK*/ }, 0 },
     { "HOUSE",  124, 4, { 0 /*SAW LEAD*/, 5 /*SINE KEY*/, 3 /*PWM STR*/, 8 /*PLUCK*/ }, 1 },
-    { "BOSSA",   96, 4, { 8 /*PLUCK*/, 5 /*SINE KEY*/, 11 /*STRINGS*/, 9 /*BRASS*/ }, 0 },
+    { "BOSSA",   96, 4, { 2 /*PHYS PLUCK*/, 8 /*HARP*/, 4 /*KALIMBA*/, 1 /*MARIMBA*/ }, 0, ENGI_PHYS },
     { "ROCK",   120, 1, { 0 /*SAW LEAD: e-guitar*/ }, 0 },
 };
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
@@ -120,9 +120,13 @@ static void ww_lead_voice(track_t *l)
     } else if (ww_pack == 1) {      /* HOUSE: smooth poly keys */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 6;
         l->p[P_CHOR] = 55; l->p[P_DLY] = 35; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
-    } else if (ww_pack == 2) {      /* SAMBA: clean and airy */
+    } else if (ww_pack == 2) {      /* BOSSA: soft modeled nylon string */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
-        l->p[P_CHOR] = 18; l->p[P_DLY] = 22; l->p[P_REV] = 42; l->p[P_GLIDE] = 0;
+        l->p[P_CHOR] = 20; l->p[P_DLY] = 18; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
+        l->p[P_E2] = 58;            /* BRIT: darker nylon */
+        l->p[P_E3] = 70;            /* DAMP */
+        l->p[P_E5] = 104;           /* ACC: finger attack */
+        l->p[P_ITYPE] = 0;
     } else {                        /* ROCK: electric guitar (distorted saw + fuzz) */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
         l->p[P_CHOR] = 0; l->p[P_DLY] = 16; l->p[P_REV] = 14; l->p[P_GLIDE] = 0;
@@ -786,6 +790,9 @@ static void ww_draw_static(void)
         const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
         if (ww_pack == 3)
             ln = "E GUITAR";                    /* the rock lead, as the child hears it */
+        else if (ww_pack == 2 && trk[WW_LEAD_TRK].eng_req == ENGI_PHYS &&
+                 trk[WW_LEAD_TRK].preset == 2)
+            ln = "GUITAR";                      /* modeled nylon, not the synth pluck */
         cv_text(28, 16, &AF_S, ln, WW_WHITE);
     }
     cv_blit(124, 148);
@@ -1139,6 +1146,8 @@ static int ww_ui_draw(void)
         uint8_t scene = 0xFF;           /* the pack's (or the instrument's) little show */
         if (ww_pack == 3)
             scene = 4;                  /* ROCK: bulldozer */
+        else if (ww_pack == 2)
+            scene = 8;                  /* BOSSA: nylon guitar */
         else if (pi == 8)
             scene = 8;                  /* PLUCK: guitar */
         else if (pi == 5)
