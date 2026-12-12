@@ -19,7 +19,7 @@ static int in_scale(const track_t *t, int n)
 
 int main(void)
 {
-    uint32_t k;
+    uint32_t k, p;
     ww_apply_pack(0);
 
     /* 4 tracks: drums / bass / chords auto, lead live */
@@ -68,6 +68,26 @@ int main(void)
     for (k = 0; k < 27u; k++)
         assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
 
-    printf("willware: packs 0..3, 3 auto tracks + live scale-locked lead, 27/27 keys in scale\n");
+    /* without chord mode every pack's lead is true poly; ARP starts on the song's step grid */
+    for (p = 0; p < WW_NPACK; p++) {
+        uint32_t j;
+        ww_apply_pack((uint8_t)p);
+        for (j = 0; j < ww_packs[p].nleads; j++) {
+            ww_sound(&trk[3], ww_packs[p].leng, ww_packs[p].leads[j]);
+            ww_lead_voice(&trk[3]);
+            assert(trk[3].p[P_VOICE] == V_POLY && trk[3].p[P_CHRD] == 0);
+        }
+        ww_apply_pack((uint8_t)p);
+        assert(trk[3].p[P_VOICE] == V_POLY && trk[3].p[P_CHRD] == 0);
+        ww_arp_toggle();
+        assert(trk[3].p[P_ARATE] == trk[3].p[P_SDIV]);
+        ww_arp_toggle();
+        ww_chord_toggle();
+        assert(trk[3].p[P_CHRD] == 1 && trk[3].p[P_VOICE] == V_POLY);
+        ww_chord_toggle();
+        assert(trk[3].p[P_CHRD] == 0 && trk[3].p[P_VOICE] == V_POLY);
+    }
+
+    printf("willware: packs 0..3, 3 auto tracks + live scale-locked poly lead, 27/27 keys in scale\n");
     return 0;
 }

@@ -119,10 +119,11 @@ static void ww_lead_extras(track_t *l)
         l->p[P_VOIC] = 1;           /* OPEN */
     } else {
         l->p[P_CHRD] = 0;
+        l->p[P_VOICE] = V_POLY;     /* no chord mode: every lead plays true chords */
     }
     if (ww_arp_on) {
         l->p[P_AMODE] = 3;          /* UPDN */
-        l->p[P_ARATE] = 1;          /* 1/8 */
+        l->p[P_ARATE] = l->p[P_SDIV];   /* one arp note per sequencer step */
         l->p[P_AOCT] = 1;
         l->p[P_AGATE] = 72;
         l->p[P_AHOLD] = 0;
@@ -139,8 +140,8 @@ static void ww_lead_extras(track_t *l)
 static void ww_lead_voice(track_t *l)
 {
     l->p[P_LEVEL] = 118;
-    if (ww_pack == 0) {             /* TECHNO: fat unison lead */
-        l->p[P_VOICE] = V_UNISON; l->p[P_DETUNE] = 30;
+    if (ww_pack == 0) {             /* TECHNO: wide poly lead (true chords) */
+        l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 10;
         l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
     } else if (ww_pack == 1) {      /* HOUSE: warm poly organ/lead */
         l->p[P_LEVEL] = 104;        /* -4 dB, under the chords */
@@ -167,19 +168,15 @@ static void ww_lead_voice(track_t *l)
         l->p[P_ATK] = 34; l->p[P_REL] = 88;   /* ~12 ms attack, natural ring */
         l->p[P_SGATE] = 84;
         l->p[P_ITYPE] = 0;
-    } else {                        /* ROCK: electric guitar (distorted saw + fuzz) */
+    } else {                        /* ROCK: electric guitar (distorted saw, no fuzz smear) */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
         l->p[P_CHOR] = 0; l->p[P_DLY] = 16; l->p[P_REV] = 14; l->p[P_GLIDE] = 0;
         l->p[P_E0] = 0;             /* saw */
         l->p[P_E4] = 104;           /* bright, cut through */
         l->p[P_E5] = 26;            /* a little bite */
         l->p[P_E6] = 104;           /* amp drive */
-        l->p[P_DIST] = 70;          /* overdrive */
-        l->p[P_ITYPE] = 4;          /* FUZZ insert */
-        l->p[P_IA] = 96;            /* DRIVE */
-        l->p[P_IB] = 82;            /* TONE */
-        l->p[P_IC] = 104;           /* LEVEL */
-        l->p[P_IMIX] = 118;
+        l->p[P_DIST] = 45;          /* overdrive, but close intervals stay distinct */
+        l->p[P_ITYPE] = 0;          /* no FUZZ insert: it smeared fast E/F and A/B pairs */
     }
     ww_lead_extras(l);
 }
@@ -642,6 +639,11 @@ enum { WW_AN_SUN, WW_AN_WOBBLE, WW_AN_ECHO, WW_AN_ROCKET };
 static uint8_t ww_anim_on, ww_anim_kind;
 static uint32_t ww_anim_t0, ww_anim_last;
 static int16_t ww_anim_val;
+static uint8_t ww_anim_knob;            /* which macro started the burst: its colour */
+static uint8_t ww_anim_amt = 128;       /* 0..255: where the knob landed, scales the effect */
+static int8_t ww_anim_dir = 1;          /* last turn direction */
+static uint8_t ww_react_face;           /* 0..255: how hard the character reacts */
+static int16_t ww_react_sq;             /* squash/stretch, -10..+11 px */
 static uint8_t ww_last_k = 0xFF;
 static uint8_t ww_wob_k = 0xFF;
 static uint32_t ww_wob_t0, ww_wob_last;
@@ -675,14 +677,21 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     if (v > m->hi)
         v = m->hi;
     *vp = (int16_t)v;
+    {
+        int32_t span = (int32_t)m->hi - (int32_t)m->lo;
+        ww_anim_amt = span > 0 ? (uint8_t)((v - m->lo) * 255 / span) : 128;
+        ww_anim_dir = s >= 0 ? 1 : -1;
+    }
     ww_last_k = (uint8_t)k;             /* the knob strip redraws itself */
     if ((uint8_t)k != ww_wob_k) {       /* a new knob: start its pop/wobble */
         ww_wob_k = (uint8_t)k;
         ww_wob_t0 = now;
     }
     ww_wob_last = now;                  /* keep the wobble alive while turning */
-    if (kind != ww_anim_kind || ww_anim_last == 0u || now - ww_anim_last > 300u) {
+    if (kind != ww_anim_kind || ww_anim_last == 0u || now - ww_anim_last > 300u ||
+        now - ww_anim_t0 > 360u) {
         ww_anim_kind = kind;            /* a new burst: play the reaction once */
+        ww_anim_knob = (uint8_t)k;
         ww_anim_t0 = now;
         ww_anim_on = 1;
     }
@@ -732,6 +741,7 @@ static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, 
                          int32_t dot, uint8_t playing, uint8_t keys)
 {
     int32_t i, bx, by, bw, bh, r, ex, ey, cy;
+    int32_t sq = ww_react_sq, face = ww_react_face;
     uint8_t sh = ww_shape();
     cv_begin(160, 100, T_BG);
 
@@ -747,6 +757,11 @@ static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, 
     }
     bx += sway;
     by += bob;
+    bx += sq / 2;                        /* squash / stretch around the centre */
+    by -= sq / 2;
+    bw -= sq;
+    bh += sq;
+    arm -= face * 6 / 255;               /* arms lift a little on a hit */
 
     /* arms, out to the body's sides, raising on the beat */
     cv_rect(bx - 14, by + 34 + arm, 12, 16, T_THEME);
@@ -768,13 +783,19 @@ static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, 
         }
     }
 
-    /* eyes and mouth, placed by the body's centre */
+    /* eyes and mouth, placed by the body's centre; the face reacts to a knob turn */
     ex = bx + bw / 2;
     ey = by + bh / 3;
     cy = by + bh * 2 / 3;
-    cv_rect(ex - 20, ey, 10, eyeh, T_INK);
-    cv_rect(ex + 10, ey, 10, eyeh, T_INK);
-    cv_rect(ex - 10, cy, 20, mouth, T_INK);
+    {
+        int32_t ew = 10 + face * 6 / 255;
+        int32_t eh = eyeh + face * 4 / 255;
+        int32_t mw = 20 + face * 4 / 255;
+        int32_t mh = mouth + face * 10 / 255;
+        cv_rect(ex - 15 - ew / 2, ey, ew, eh, T_INK);
+        cv_rect(ex + 15 - ew / 2, ey, ew, eh, T_INK);
+        cv_rect(ex - mw / 2, cy, mw, mh, T_INK);
+    }
 
     /* little sparkles while a key is held */
     if (keys) {
@@ -881,6 +902,33 @@ static const int16_t WW_C16[16] = { 256, 237, 181, 98, 0, -98, -181, -237,
 static const int16_t WW_S16[16] = { 0, 98, 181, 237, 256, 237, 181, 98,
                                     0, -98, -181, -237, -256, -237, -181, -98 };
 
+/* the four macro knobs' colours: the reaction inherits the one just turned */
+static const uint16_t WW_KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
+
+/* blend RGB565 a -> b, t 0..256 */
+static uint16_t ww_mix565(uint16_t a, uint16_t b, uint32_t t)
+{
+    uint32_t r = (((a >> 11) * (256u - t) + (b >> 11) * t) >> 8) & 31u;
+    uint32_t g = ((((a >> 5) & 63u) * (256u - t) + ((b >> 5) & 63u) * t) >> 8) & 63u;
+    uint32_t bl = (((a & 31u) * (256u - t) + (b & 31u) * t) >> 8) & 31u;
+    return (uint16_t)((r << 11) | (g << 5) | bl);
+}
+static uint16_t ww_dim565(uint16_t c, uint32_t t) { return ww_mix565(c, 0, t); }
+
+/* a direct-LCD 2 px circle, for the full-screen reactions (ww_ring draws on a canvas) */
+static void ww_lcd_ring(int32_t cx, int32_t cy, int32_t r, uint16_t c)
+{
+    int32_t i;
+    if (r < 2)
+        r = 2;
+    for (i = 0; i < 128; i++) {
+        int32_t seg = i >> 3, rem = (i & 7) * 32;
+        int32_t co = WW_C16[seg] + (((WW_C16[(seg + 1) & 15] - WW_C16[seg]) * rem) >> 8);
+        int32_t si = WW_S16[seg] + (((WW_S16[(seg + 1) & 15] - WW_S16[seg]) * rem) >> 8);
+        lcd_fill(cx + (co * r) / 256, cy + (si * r) / 256, 2, 2, c);
+    }
+}
+
 /* sweep a clean arc from the top clockwise; frac of 64 draws the whole ring,
  * thick = 2 draws two concentric 1px rings (a smooth 2px band) */
 static void ww_ring(int32_t cx, int32_t cy, int32_t r, int32_t frac, uint16_t c, int32_t thick)
@@ -899,26 +947,40 @@ static void ww_ring(int32_t cx, int32_t cy, int32_t r, int32_t frac, uint16_t c,
 
 static void ww_draw_knobs(int32_t tilt)
 {
-    static const uint16_t KCOL[4] = { WW_ORANGE, WW_GREEN, WW_CYAN, WW_PURPLE };
     const ww_macro_t *m = ww_lead_macros();
     uint32_t k;
     cv_begin(240, 46, T_BG);
     for (k = 0; k < 4u; k++) {
         int32_t cx = (int32_t)k * 60 + 30, cy = 15, rr;
         uint32_t we = fm1_ms - ww_wob_t0;
-        int32_t grow = (k == ww_wob_k && we < 220u) ? (int32_t)((220u - we) / 55u) : 0;
-        int32_t span = (int32_t)m[k].hi - (int32_t)m[k].lo;
-        int32_t v = trk[WW_LEAD_TRK].p[m[k].param];
-        int32_t f = span > 0 ? ((v - m[k].lo) * 64) / span : 0;
-        if (f < 0) f = 0;
-        if (f > 64) f = 64;
-        rr = 12 + grow;
-        ww_ring(cx, cy, 14, 64, WW_TRACK, 2);   /* gauge: the full travel */
-        ww_disc(cx, cy, rr, KCOL[k]);
-        ww_ring(cx, cy, 14, f, WW_WHITE, 2);    /* gauge: how far it is turned */
-        ww_disc(cx - rr / 2, cy - rr / 2, 3, WW_DOME_LT);   /* gloss */
-        ww_icon(cx, cy, ww_pack_icons[ww_pack % (sizeof ww_pack_icons / sizeof ww_pack_icons[0])][k], KCOL[k]);
-        cv_rect(cx - 1 + ((k == ww_wob_k) ? tilt : 0), cy - rr + 3, 2, 4, WW_DARK);   /* pointer */
+        int32_t active = (k == ww_wob_k);
+        int32_t grow = 0;
+        uint16_t col, white;
+        if (active) {                       /* pop out fast, then settle */
+            if (we < 90u)
+                grow = (int32_t)(we * 3u / 90u);
+            else if (we < 240u)
+                grow = 3 - (int32_t)((we - 90u) * 2u / 150u);
+            else
+                grow = 1;
+        }
+        col = active || ww_wob_k >= 4u ? WW_KCOL[k] : ww_dim565(WW_KCOL[k], 175);
+        white = active || ww_wob_k >= 4u ? WW_WHITE : ww_dim565(WW_WHITE, 175);
+        {
+            int32_t span = (int32_t)m[k].hi - (int32_t)m[k].lo;
+            int32_t v = trk[WW_LEAD_TRK].p[m[k].param];
+            int32_t f = span > 0 ? ((v - m[k].lo) * 64) / span : 0;
+            if (f < 0) f = 0;
+            if (f > 64) f = 64;
+            rr = 12 + grow;
+            ww_ring(cx, cy, 14, 64, ww_dim565(WW_TRACK, active ? 0u : 90u), 2);
+            ww_disc(cx, cy, rr, col);
+            if (active)
+                ww_ring(cx, cy, rr - 1, 64, WW_WHITE, 1);   /* the turned one gets a white rim */
+            ww_ring(cx, cy, 14, f, white, 2);
+            ww_icon(cx, cy, ww_pack_icons[ww_pack % (sizeof ww_pack_icons / sizeof ww_pack_icons[0])][k], col);
+            cv_rect(cx - 1 + (active ? tilt : 0), cy - rr + 3, 2, 4, WW_DARK);
+        }
     }
     cv_blit(0, 190);
 }
@@ -1042,6 +1104,7 @@ static void ww_draw_guitar(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, 
 static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
     int32_t i;
+    int32_t sq = ww_react_sq, face = ww_react_face;
     uint32_t ph = t / 90u;
     int32_t uc = 100 + sway, uy = 46 + bob;
     static const uint8_t SX[12] = { 10, 45, 78, 120, 150, 184, 30, 95, 165, 60, 135, 200 };
@@ -1061,16 +1124,24 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
                 cv_rect(uc - w / 2, uy + 28 + i * 2, w, 2, WW_CYAN);
         }
     }
-    cv_rrect(uc - 74, uy + 2, 148, 32, 16, WW_METAL, T_BG);   /* saucer */
-    cv_rrect(uc - 60, uy + 24, 120, 10, 5, WW_METAL_DK, T_BG);
-    ww_disc(uc, uy - 4, 26, WW_DOME);                  /* dome */
+    {
+        int32_t sw = 148 - sq, sh = 32 + sq, sy = uy + 2 - sq / 2;
+        cv_rrect(uc - sw / 2, sy, sw, sh, 16, WW_METAL, T_BG);     /* saucer: squash/stretch */
+        cv_rrect(uc - 60, sy + 22, 120, 10, 5, WW_METAL_DK, T_BG);
+    }
+    ww_disc(uc, uy - 4, 26 + face * 2 / 255, WW_DOME);          /* dome */
     ww_disc(uc - 8, uy - 12, 9, WW_DOME_LT);
-    ww_disc(uc - 10, uy, 6, WW_DARK);                  /* alien eyes */
-    ww_disc(uc + 10, uy, 6, WW_DARK);
-    ww_disc(uc - 8, uy - 2, 2, WW_WHITE);
-    ww_disc(uc + 12, uy - 2, 2, WW_WHITE);
-    cv_rect(uc - 1, uy - 30, 3, 14, WW_METAL);         /* antenna */
-    ww_disc(uc, uy - 32, 5, WW_RED);
+    {
+        int32_t ew = 6 + face * 3 / 255;
+        ww_disc(uc - 10, uy, ew, WW_DARK);                         /* alien eyes */
+        ww_disc(uc + 10, uy, ew, WW_DARK);
+        ww_disc(uc - 8, uy - 2, 2, WW_WHITE);
+        ww_disc(uc + 12, uy - 2, 2, WW_WHITE);
+        if (face)
+            cv_rect(uc - 7, uy + 7, 14, 2 + face * 7 / 255, WW_DARK);   /* open mouth */
+    }
+    cv_rect(uc - 1, uy - 30 - face * 5 / 255, 3, 14, WW_METAL); /* antenna */
+    ww_disc(uc, uy - 32 - face * 5 / 255, 5, WW_RED);
     for (i = 0; i < 7; i++) {                          /* rim lights */
         uint16_t c = ((ph + (uint32_t)i) % 3u == 0u) ?
                      (i % 3 == 0 ? WW_RED : i % 3 == 1 ? WW_YELLOW : WW_GREEN) : WW_METAL_DK;
@@ -1216,36 +1287,83 @@ static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, u
 /* the character reacts to a knob turn, contained to its region */
 static void ww_draw_react(uint8_t kind, uint32_t e, int16_t val)
 {
+    static const int8_t DX[8] = {1,0,-1,0, 1,-1,-1,1};
+    static const int8_t DY[8] = {0,1,0,-1, 1,1,-1,-1};
     int32_t i, cx = 120, cy = 86;
-    uint32_t p = e * 256u / 650u;
+    uint16_t ac = WW_KCOL[ww_anim_knob & 3u];      /* the knob's own colour */
+    uint32_t p = e * 256u / WW_REACT_MS;
+    int32_t amt = ww_anim_amt;                     /* 0..255: the knob's position */
     (void)val;
-    if (kind == WW_AN_SUN) {                 /* BRIGHT: sparkles burst out */
-        for (i = 0; i < 8; i++) {
-            int32_t dx = (i == 0) - (i == 1) + (i == 4) - (i == 5);
-            int32_t dy = (i == 2) - (i == 3) + (i == 6) - (i == 7);
-            int32_t r = 34 + (int32_t)(p * 20u / 256u);
-            lcd_fill(cx + dx * r - 3, cy + dy * r - 3, 6, 6, WW_YELLOW);
+    if (kind == WW_AN_SUN) {                 /* BRIGHT: a burst that grows with the setting */
+        int32_t reach = 10 + amt * 48 / 255;
+        int32_t rays = amt < 96 ? 4 : 8;             /* 4 cardinal, then all 8 */
+        int32_t sz = 3 + amt * 5 / 255;
+        int32_t flash = 5 + amt * 15 / 255;
+        if (e < 70u)
+            lcd_fill(cx - flash / 2, cy - flash / 2, flash, flash, WW_WHITE);
+        for (i = 0; i < rays; i++) {
+            int32_t r = 8 + (int32_t)(p * (uint32_t)reach / 256u);
+            uint16_t c = (i & 3) == 0 ? WW_WHITE : ww_mix565(ac, WW_WHITE, (uint32_t)amt / 2u);
+            lcd_fill(cx + DX[i] * r - sz / 2, cy + DY[i] * r - sz / 2, sz, sz, c);
+            if (amt > 120 && (i & 1))
+                lcd_fill(cx + DX[i] * (r - reach / 4) - 1, cy + DY[i] * (r - reach / 4) - 1,
+                         3, 3, WW_YELLOW);
         }
-    } else if (kind == WW_AN_ECHO) {          /* ECHO: rings ripple out */
-        for (i = 0; i < 3; i++) {
-            int32_t rr = (int32_t)((e * 90u / 650u) + (uint32_t)i * 22u) % 68;
-            uint16_t c = i == 0 ? WW_CYAN : i == 1 ? WW_DOME : WW_METAL_DK;
-            lcd_fill(cx - rr, cy - rr * 3 / 4, 2 * rr, 3, c);
-            lcd_fill(cx - rr, cy + rr * 3 / 4, 2 * rr, 3, c);
-            lcd_fill(cx - rr, cy - rr * 3 / 4, 3, rr * 3 / 2, c);
-            lcd_fill(cx + rr, cy - rr * 3 / 4, 3, rr * 3 / 2, c);
+        ww_lcd_ring(cx, cy, 12 + (int32_t)(p * (uint32_t)reach / 256u), ww_dim565(ac, 90));
+    } else if (kind == WW_AN_ECHO) {          /* ECHO: more rings and a wider sweep at 100 % */
+        int32_t rings = 1 + amt * 2 / 255;
+        int32_t reach = 12 + amt * 64 / 255;
+        int32_t env = 80 + amt * 176 / 255;      /* low positions also expand less */
+        for (i = 0; i < rings; i++) {
+            uint32_t q = e + (uint32_t)i * 70u;
+            if (q < 560u) {
+                int32_t base = 8 + (int32_t)(q * (uint32_t)reach / 560u);
+                int32_t rr = 8 + (base - 8) * env / 256;
+                uint16_t c = ww_mix565(WW_WHITE, ac, q * 160u / 560u);
+                c = ww_dim565(c, q * 70u / 560u);
+                ww_lcd_ring(cx, cy, rr, c);
+                if (i == 0 && rr > 5)
+                    ww_lcd_ring(cx, cy, rr - 3, ww_dim565(c, 120));
+            }
         }
-    } else if (kind == WW_AN_ROCKET) {        /* SPACE: a little rocket lifts off */
-        int32_t y = 100 - (int32_t)(p * 70u / 256u);
-        lcd_fill(182, y + 16, 10, 12, WW_ORANGE);        /* flame */
-        lcd_fill(184, y, 8, 18, WW_METAL);               /* body */
-        lcd_fill(186, y - 6, 4, 6, WW_RED);              /* nose */
-        lcd_fill(180, y + 10, 4, 8, WW_METAL_DK);        /* fin */
-    } else {                                  /* WOBBLE: a wave runs across */
-        for (i = 0; i < 6; i++) {
-            int32_t x = 30 + i * 32;
-            int32_t y = cy + ww_wave(e * 2u + (uint32_t)i * 40u, 90u, 14);
-            lcd_fill(x, y, 5, 5, WW_CYAN);
+    } else if (kind == WW_AN_ROCKET) {        /* SPACE: a centred spiral of stars, not a rocket */
+        int32_t n = 6 + amt * 10 / 255;
+        int32_t reach = 14 + amt * 48 / 255;
+        int32_t spin = 6 + amt * 24 / 255;
+        int32_t sz = 2 + amt * 3 / 255;
+        int32_t base = 8 + (int32_t)(e * (uint32_t)reach / WW_REACT_MS);
+        if (e < 60u)
+            lcd_fill(cx - 6, cy - 6, 12, 12, WW_WHITE);        /* a little core flash */
+        for (i = 0; i < n; i++) {
+            int32_t dir = (i * 64 / n + (int32_t)(e * (uint32_t)spin / 100u) +
+                           (ww_anim_dir < 0 ? 32 : 0)) & 63;
+            int32_t seg = dir >> 2, rem = (dir & 3) * 64;
+            int32_t co = WW_C16[seg] + (((WW_C16[(seg + 1) & 15] - WW_C16[seg]) * rem) >> 8);
+            int32_t si = WW_S16[seg] + (((WW_S16[(seg + 1) & 15] - WW_S16[seg]) * rem) >> 8);
+            int32_t r = base + (i % 4) * (2 + amt / 85);       /* a loose spiral, not a ring */
+            int32_t x = cx + co * r / 256;
+            int32_t y = cy + si * r / 256;
+            uint16_t c = (i & 3) == 0 ? WW_WHITE : (i & 3) == 1 ? ac :
+                         (i & 3) == 2 ? WW_CYAN : WW_GOLD;
+            lcd_fill(x - sz / 2, y - sz / 2, sz, sz, c);
+            if (amt > 140) {                                    /* a short tail */
+                int32_t tr = r > 8 ? r - 6 : 2;
+                lcd_fill(cx + co * tr / 256, cy + si * tr / 256, 2, 2, ww_dim565(c, 120));
+            }
+        }
+    } else {                                  /* WOBBLE: wider and taller at 100 % */
+        int32_t amp = 2 + amt * 34 / 255;
+        int32_t dots = 3 + amt * 6 / 255;
+        int32_t span = 36 + amt * 168 / 255;
+        int32_t sz = 2 + amt * 5 / 255;
+        for (i = 0; i < dots; i++) {
+            int32_t x = ww_anim_dir > 0 ? cx - span / 2 + i * span / (dots - 1)
+                                        : cx + span / 2 - i * span / (dots - 1);
+            int32_t y = cy + ww_wave(e * (1u + (uint32_t)amt / 128u) + (uint32_t)i * 35u,
+                                     80u, amp);
+            lcd_fill(x, y, sz, sz, (i & 1) ? WW_WHITE : ac);
+            if (amt > 120)
+                lcd_fill(x + 1, y + sz + 2, 2, 2, ww_dim565(ac, 100));
         }
     }
     lcd_sync();
@@ -1296,7 +1414,7 @@ static int ww_ui_draw(void)
         for (k = 0; k < 4u; k++)
             ksig = ksig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[m[k].param];
         if (ww_wob_k < 4u)
-            ksig ^= ((uint32_t)(fm1_ms / 55u) * 7u);   /* ~18 fps while turning */
+            ksig ^= ((uint32_t)(fm1_ms / 33u) * 7u);   /* ~30 fps while turning */
         if (ksig != ww_ksig) {
             ww_ksig = ksig;
             ww_draw_knobs(ww_wob_k < 4u ? ww_wave(fm1_ms, 90u, 5) : 0);
@@ -1316,6 +1434,22 @@ static int ww_ui_draw(void)
         mouth = 2;
     }
     blink = ((fm1_ms / 90u) % 43u) < 2u;
+    {   /* reaction envelope: squash 0.85Y, stretch 1.15, then settle */
+        uint32_t re = ww_anim_on ? fm1_ms - ww_anim_t0 : 1000u;
+        if (re < 80u) {
+            ww_react_face = 255;
+            ww_react_sq = -(int16_t)(re * 10u / 80u);
+        } else if (re < 220u) {
+            ww_react_face = (uint8_t)(255u - (re - 80u) * 200u / 140u);
+            ww_react_sq = (int16_t)(-10 + (int32_t)((re - 80u) * 21u / 140u));
+        } else if (re < 320u) {
+            ww_react_face = (uint8_t)(55u - (re - 220u) * 55u / 100u);
+            ww_react_sq = (int16_t)(11 - (int32_t)((re - 220u) * 11u / 100u));
+        } else {
+            ww_react_face = 0;
+            ww_react_sq = 0;
+        }
+    }
     {
         int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
         int32_t sway = 0, arm = 0, dot = 0;
@@ -1341,6 +1475,23 @@ static int ww_ui_draw(void)
             eyeh = 20;
             mouth = 13;
             bob -= 4;
+        }
+        if (ww_anim_on) {               /* every knob turn gets a quick body hop */
+            uint32_t re = ((fm1_ms - ww_anim_t0) / 33u) * 33u;
+            int32_t hop;
+            if (re < 60u)
+                hop = -(int32_t)(re * 14u / 60u);
+            else if (re < 150u)
+                hop = -14 + (int32_t)((re - 60u) * 16u / 90u);
+            else if (re < 240u)
+                hop = 2 - (int32_t)((re - 150u) * 2u / 90u);
+            else
+                hop = 0;
+            bob += hop;
+            if (re < 90u)
+                sway += 2;
+            else if (re < 180u)
+                sway -= 2;
         }
         if (special) {
             /* smooth animation: redraw ~30 fps with time in the signature */
