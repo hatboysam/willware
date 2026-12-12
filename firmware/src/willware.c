@@ -146,11 +146,18 @@ static void ww_lead_voice(track_t *l)
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 6;
         l->p[P_CHOR] = 55; l->p[P_DLY] = 35; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
     } else if (ww_pack == 2) {      /* BOSSA: soft modeled nylon string */
+        l->p[P_LEVEL] = 110;        /* under the comping, not over it */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
-        l->p[P_CHOR] = 20; l->p[P_DLY] = 18; l->p[P_REV] = 30; l->p[P_GLIDE] = 0;
-        l->p[P_E2] = 58;            /* BRIT: darker nylon */
-        l->p[P_E3] = 70;            /* DAMP */
-        l->p[P_E5] = 104;           /* ACC: finger attack */
+        l->p[P_CHOR] = 8; l->p[P_DLY] = 16; l->p[P_REV] = 38; l->p[P_GLIDE] = 0;
+        l->p[P_E1] = 32;            /* STRC: near-ideal string, little inharmonic "marimba" */
+        l->p[P_E2] = 42;            /* BRIT: warm nylon body */
+        l->p[P_E3] = 112;           /* DAMP: a plucked decay, not an organ sustain */
+        l->p[P_E4] = 0;             /* POS: clean burst, no comb-filtered nasal mid */
+        l->p[P_E5] = 100;           /* ACC: finger pluck */
+        l->p[P_E6] = 0;             /* no bow */
+        l->p[P_E7] = 0;
+        l->p[P_ATK] = 34; l->p[P_REL] = 88;   /* ~12 ms attack, natural ring */
+        l->p[P_SGATE] = 84;
         l->p[P_ITYPE] = 0;
     } else {                        /* ROCK: electric guitar (distorted saw + fuzz) */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
@@ -323,43 +330,112 @@ static void ww_apply_pack(uint8_t pack)
         ww_chord(c, 2, 60, 64, 67);  ww_chord(c, 6, 60, 64, 67);   /* Am7 */
         ww_chord(c, 10, 55, 59, 62); ww_chord(c, 14, 55, 59, 62);  /* Gm7 */
         ww_nacc(c, 2); ww_nacc(c, 10);
-    } else if (ww_pack == 2) {      /* BOSSA: soft brushes, clave guitar, gentle bass */
-        d->p[P_LN0] = 100; d->p[P_LN1] = 28; d->p[P_LN2] = 0;
-        d->p[P_LN3] = 24;  d->p[P_LN4] = 0;  d->p[P_LN5] = 0;
-        d->p[P_LN6] = 76;  d->p[P_LN7] = 0;            /* no bell / cowbell */
-        ww_addhit(d, 0, 0x1); ww_addhit(d, 8, 0x1);    /* soft kick 1 & 3 */
-        ww_addhit(d, 10, 0x1);                         /* gentle push */
-        ww_addhit(d, 4, 0x2); ww_addhit(d, 12, 0x2);   /* soft brushes 2 & 4 */
-        for (i = 0; i < 16u; i += 2)                   /* light hats on 8ths */
-            ww_addhit(d, i, 0x8);
+    } else if (ww_pack == 2) {      /* BOSSA: brushes, 3-2 clave, nylon comping, upright bass */
+        ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT: acoustic weight */);
+        d->p[P_LEVEL] = 104;
+        d->p[P_LN0] = 76;  d->p[P_LN1] = 44;  d->p[P_LN2] = 0;
+        d->p[P_LN3] = 26;  d->p[P_LN4] = 0;   d->p[P_LN5] = 0;
+        d->p[P_LN6] = 52;  d->p[P_LN7] = 0;            /* rim/clave, no cymbal */
+        d->p[P_E1] = 68;    /* TUNE: less sub in the kick */
+        d->p[P_E2] = 56;    /* TONE: darker, wooden */
+        d->p[P_E3] = 46;    /* DECY: shorter kick, no boom */
+        d->p[P_E4] = 44;    /* SNAP: brushes, not sticks */
+        d->p[P_E5] = 88;
+        d->p[P_REV] = 22;
+        d->p[P_SLEN] = 64;                             /* four bars, not one */
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            if (p == 0u || p == 8u)                    /* soft surdo 1 & 3 */
+                ww_addhit(d, i, 0x1);
+            if (p == 14u)                              /* pickup into the next bar */
+                ww_addhit(d, i, 0x1);
+            if ((p & 1u) == 0u) {                      /* brush sweep on the 8ths */
+                ww_addhit(d, i, 0x2);
+                ww_addhit(d, i, 0x8);
+            }
+            if (p == 4u || p == 12u)                   /* accents under the sweep */
+                ww_acc(d, i, 0x2);
+            if (p == 0u || p == 3u || p == 6u || p == 10u || p == 12u) {
+                ww_addhit(d, i, 0x40);                 /* 3-2 son clave */
+                ww_acc(d, i, 0x40);
+            }
+            ww_vel(d, i, (p == 0u || p == 8u) ? 78u : (p == 14u) ? 58u :
+                       (p == 4u || p == 12u) ? 40u : 28u);
+        }
+
+        ww_sound(b, 0, 5 /* SINE KEY */);              /* round upright bass */
+        b->p[P_LEVEL] = 100;
+        b->p[P_E0] = 2;     /* TRI: wood, not a sub */
+        b->p[P_E1] = 0;
+        b->p[P_E2] = 40;
+        b->p[P_E3] = 8;     /* NOIS: a little finger */
+        b->p[P_E4] = 46;    /* CUT: dark body */
+        b->p[P_E5] = 18;
+        b->p[P_E6] = 4;
+        b->p[P_E7] = 64;
+        b->p[P_ATK] = 3;    b->p[P_DEC] = 58;
+        b->p[P_SUS] = 60;   b->p[P_REL] = 64;
+        b->p[P_SGATE] = 82; b->p[P_REV] = 14;
+        b->p[P_SQNT] = 0;   /* the nudges below play */
+        b->p[P_SLEN] = 64;
         {
-            static const uint8_t CL[5] = {0,3,6,10,13}; /* bossa clave */
-            for (i = 0; i < 5u; i++) {
-                ww_addhit(d, CL[i], 0x40);             /* rim clicks */
-                ww_acc(d, CL[i], 0x40);
+            static const uint8_t ROOT[8] = {45,50,50,43,48,41,47,40};   /* A D D G C F B E */
+            static const uint8_t FIFTH[8] = {52,57,57,50,55,48,54,47};
+            for (i = 0; i < 64u; i++) {
+                uint32_t blk = i / 8u, pos = i % 8u;
+                if (pos == 0u) {
+                    ww_note1(b, i, ROOT[blk]);
+                    ww_vel(b, i, blk == 0u ? 100u : 92u);
+                    step_set_nudge(&b->step[i], 1);    /* sit behind the beat */
+                } else if (pos == 4u) {
+                    ww_note1(b, i, FIFTH[blk]);
+                    ww_vel(b, i, 74u);
+                } else if (pos == 6u) {
+                    ww_note1(b, i, (uint8_t)(ROOT[blk] + 12u));
+                    ww_vel(b, i, 62u);                 /* octave lift */
+                }
             }
         }
-        for (i = 0; i < 16u; i += 2)
-            ww_vel(d, i, 36);
-        ww_vel(d, 0, 72); ww_vel(d, 8, 72);
-        ww_vel(d, 4, 44); ww_vel(d, 12, 44);
-        ww_vel(d, 10, 50);
-        ww_sound(b, 0, 5 /* SINE KEY */);              /* soft upright bass */
-        b->p[P_LEVEL] = 96; b->p[P_E4] = 74; b->p[P_SGATE] = 78; b->p[P_GLIDE] = 10;
-        ww_note1(b, 0, 45);  ww_note1(b, 3, 45);
-        ww_note1(b, 6, 50);  ww_note1(b, 8, 45);
-        ww_note1(b, 10, 43); ww_note1(b, 13, 48);
-        ww_vel(b, 0, 92); ww_vel(b, 8, 92);
-        ww_sound(c, 0, 8 /* PLUCK */);                 /* nylon-guitar comping */
-        c->p[P_LEVEL] = 70; c->p[P_SGATE] = 60; c->p[P_E4] = 54; c->p[P_REV] = 20;
-        ww_chord(c, 0, 60, 64, 67);  ww_chord(c, 3, 60, 64, 67);   /* Am7 */
-        ww_chord(c, 6, 53, 57, 60);                                /* Dm7 */
-        ww_chord(c, 10, 55, 59, 65);                               /* G7 */
-        ww_chord(c, 13, 52, 55, 59);                               /* Cmaj7 */
-        for (i = 0; i < 16u; i++)
-            if (c->step[i].n)
-                ww_vel(c, i, 84);
-        ww_nacc(c, 0);
+
+        ww_sound(c, ENGI_PHYS, 2 /* PLUCK: modeled nylon */);
+        c->p[P_LEVEL] = 72;
+        c->p[P_E1] = 46;    /* STRC: nylon, not steel */
+        c->p[P_E2] = 50;    /* BRIT: warm */
+        c->p[P_E3] = 96;    /* DAMP */
+        c->p[P_E4] = 44;    /* POS */
+        c->p[P_E5] = 100;   /* ACC: finger attack */
+        c->p[P_REL] = 88;
+        c->p[P_SGATE] = 84;                            /* let the 7ths ring */
+        c->p[P_CHOR] = 0;   c->p[P_DLY] = 10; c->p[P_REV] = 28;
+        c->p[P_SQNT] = 0;
+        c->p[P_SLEN] = 64;
+        {
+            /* rootless bossa voicings: 3rd / 7th / 9th, moving in fifths */
+            static const uint8_t CH[8][3] = {
+                {64,67,71},   /* Am7  (E G B)  */
+                {60,66,69},   /* D7   (C F# A) */
+                {60,65,69},   /* Dm7  (C F A)  */
+                {59,62,65},   /* G7   (B D F)  */
+                {59,64,67},   /* Cmaj7(B E G)  */
+                {60,64,69},   /* Fmaj7(C E A)  */
+                {62,65,69},   /* Bm7b5(D F A)  */
+                {59,62,68},   /* E7   (B D G#) */
+            };
+            static const uint8_t STAB[5] = {0,3,6,10,12};   /* 3-2 clave comping */
+            static const uint8_t SV[5] = {104,60,92,76,56};
+            static const int8_t SN[5] = {2,1,2,1,2};        /* human: ~10-20 ms behind */
+            for (i = 0; i < 64u; i++) {
+                uint32_t p = i % 16u, k;
+                for (k = 0; k < 5u; k++)
+                    if (STAB[k] == p) {
+                        uint32_t blk = i / 8u;
+                        ww_chord(c, i, CH[blk][0], CH[blk][1], CH[blk][2]);
+                        ww_vel(c, i, SV[k]);
+                        step_set_nudge(&c->step[i], SN[k]);
+                    }
+            }
+            ww_nacc(c, 0);
+        }
     } else {                        /* ROCK: deep kit, backbeat, power chords, round bass */
         ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT */);      /* acoustic weight, real drums */
         d->p[P_LN0] = 127; d->p[P_LN1] = 118; d->p[P_LN2] = 0;
