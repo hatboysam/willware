@@ -191,7 +191,7 @@ static void ww_common(track_t *t)
     t->p[P_PAN] = 0;
     t->p[P_MUTE] = 0;
     t->p[P_SLEN] = 16;
-    t->p[P_SDIV] = 4;               /* 1/16 */
+    t->p[P_SDIV] = 4;               /* N_DIV 4 = 8T, not 1/16 */
     t->p[P_SSWING] = 0;
     t->p[P_SGATE] = 64;
     t->p[P_VOICE] = V_POLY;

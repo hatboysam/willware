@@ -53,7 +53,8 @@ snap* mode (e.g. `QN_SNAP` on the live lead), not timing; leave it alone.
 - `ww_acc(t, step, mask)` — accent specific lanes; `ww_nacc` accents all notes.
 - `ww_slide(t, step)` — slide a bass note.
 - `step_set_nudge(&t->step[i], n)` — timing.
-- `P_SLEN` loops the pattern; `NSTEP` is 64. `P_SDIV = 4` is 1/16.
+- `P_SLEN` loops the pattern; `NSTEP` is 64. `P_SDIV` is an `N_DIV` index: 2 = 1/16, 4 = 8T.
+  Willware sets 4, so its packs run on an eighth-note-triplet grid; the ARP copies it.
 
 ## PHYS engine (`ENGI_PHYS`, 3 voices per part)
 
