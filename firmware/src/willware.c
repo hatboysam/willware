@@ -29,6 +29,7 @@ static const ww_packdef_t ww_packs[] = {
 };
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
+static uint8_t ww_magic;               /* grown-up chord+arp mode */
 
 /* vivid fixed colours (RGB565, no palette) for the showcase instruments */
 #define WW_RGB(r, g, b) ((uint16_t)((((uint32_t)(r) & 0xF8u) << 8) | (((uint32_t)(g) & 0xFCu) << 3) | (((uint32_t)(b) & 0xF8u) >> 3)))
@@ -109,6 +110,22 @@ static void ww_sound(track_t *t, uint32_t eng, uint32_t pi)
         t->p[P_DIST + i] = (int16_t)(e->presets[pi].fx[i] ? e->presets[pi].fx[i] - 1 : 0);
 }
 
+/* grown-up MAGIC: one key -> a diatonic triad, arpeggiated up/down */
+static void ww_magic_voice(track_t *l)
+{
+    l->p[P_VOICE] = V_POLY;
+    l->p[P_CHRD] = 1;               /* DIA3, from the track's scale */
+    l->p[P_VOIC] = 1;               /* OPEN */
+    l->p[P_AMODE] = 3;              /* UPDN */
+    l->p[P_ARATE] = 1;              /* 1/8 */
+    l->p[P_AOCT] = 1;
+    l->p[P_AGATE] = 72;
+    l->p[P_AHOLD] = 0;
+    l->p[P_APROB] = 0;
+    l->p[P_ASWING] = 0;
+    l->p[P_AORDER] = 0;
+}
+
 /* the pack's character on top of a lead preset: voicing, sends, insertion.
  * The preset keeps its own oscillator/filter so voices stay distinct. */
 static void ww_lead_voice(track_t *l)
@@ -141,6 +158,19 @@ static void ww_lead_voice(track_t *l)
         l->p[P_IC] = 104;           /* LEVEL */
         l->p[P_IMIX] = 118;
     }
+    if (ww_magic)
+        ww_magic_voice(l);
+}
+
+static void ww_magic_toggle(void)
+{
+    track_t *l = &trk[WW_LEAD_TRK];
+    ww_magic = (uint8_t)(ww_magic ? 0u : 1u);
+    if (!ww_magic) {
+        l->p[P_CHRD] = 0;
+        l->p[P_AMODE] = 0;
+    }
+    ww_lead_voice(l);
 }
 
 /* sane, deterministic common parameters for every pack track */
@@ -500,10 +530,7 @@ static void ww_ui_macro(uint32_t k, int32_t s)
     if (v > m->hi)
         v = m->hi;
     *vp = (int16_t)v;
-    if ((uint8_t)k != ww_last_k) {      /* move the highlight once per new knob */
-        ww_last_k = (uint8_t)k;
-        ui.force = 1;
-    }
+    ww_last_k = (uint8_t)k;             /* the knob strip redraws itself */
     if ((uint8_t)k != ww_wob_k) {       /* a new knob: start its pop/wobble */
         ww_wob_k = (uint8_t)k;
         ww_wob_t0 = now;
@@ -758,6 +785,8 @@ static void ww_draw_static(void)
 
     cv_begin(240, 28, T_BG);
     cv_text(8, 3, &AF_M, "WILLWARE", T_TEXT);
+    if (ww_magic)
+        cv_text(150, 4, &AF_S, "MAGIC", WW_PURPLE);
     if (song.playing) {
         cv_rect(206, 6, 8, 16, T_ACCENT);
         cv_rect(218, 6, 8, 16, T_ACCENT);
@@ -1077,12 +1106,14 @@ static void ww_draw_react(uint8_t kind, uint32_t e, int16_t val)
 
 static int ww_ui_draw(void)
 {
-    uint32_t k, sig, csig;
-    static uint32_t ww_sig = 0xFFFFFFFFu, ww_csig = 0xFFFFFFFFu;
+    uint32_t k, sig, csig, ksig;
+    static uint32_t ww_sig = 0xFFFFFFFFu, ww_csig = 0xFFFFFFFFu, ww_ksig = 0xFFFFFFFFu;
     uint32_t beat, ph;
     int32_t bob = 0, mouth = 3, blink;
     if (!ww_mode)
         return 0;
+    if (song.octave < -1) song.octave = -1;
+    else if (song.octave > 1) song.octave = 1;
     song.sel = WW_LEAD_TRK;                 /* keys always play the lead */
 
     /* a lead change previews its new voice once (after the preset's panic settles) */
@@ -1095,35 +1126,34 @@ static int ww_ui_draw(void)
         ww_aud_state = 0u;
     }
 
-    /* the knob just turned wobbles and pops for a moment */
-    if (ww_wob_k < 4u) {
-        if (fm1_ms - ww_wob_last < 250u) {      /* still being turned */
-            static uint32_t wl;
-            uint32_t fb = fm1_ms / 33u;
-            if (fb != wl) {
-                wl = fb;
-                ww_draw_knobs(ww_wave(fm1_ms, 90u, 5));
-            }
-        } else {
-            ww_wob_k = 0xFF;
-            ww_sig = 0xFFFFFFFFu;          /* chrome redraws once, settled */
-        }
-    }
+    /* a turn ends after a short idle: settle the knob strip once */
+    if (ww_wob_k < 4u && fm1_ms - ww_wob_last >= 250u)
+        ww_wob_k = 0xFF;
 
-    /* static chrome: redraw only when the visible state changes */
+    /* static chrome: only when the pack, lead or transport changes */
     sig = song.playing ? 1u : 0u;
     sig = sig * 131u + (uint32_t)ww_pack;
     sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
-    sig = sig * 131u + (uint32_t)ww_last_k;
-    {
-        const ww_macro_t *m = ww_lead_macros();
-        for (k = 0; k < 4u; k++)
-            sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[m[k].param];
-    }
+    sig = sig * 131u + (uint32_t)ww_magic;
     if (ui.force || sig != ww_sig) {
         ww_sig = sig;
         ww_csig = 0xFFFFFFFFu;          /* force the character with it */
         ww_draw_static();
+        ww_ksig = 0xFFFFFFFFu;          /* then the strip with it */
+    }
+
+    /* the knob strip alone: macros, knob highlight and the turn wobble */
+    {
+        const ww_macro_t *m = ww_lead_macros();
+        ksig = (uint32_t)ww_last_k;
+        for (k = 0; k < 4u; k++)
+            ksig = ksig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[m[k].param];
+        if (ww_wob_k < 4u)
+            ksig ^= ((uint32_t)(fm1_ms / 55u) * 7u);   /* ~18 fps while turning */
+        if (ksig != ww_ksig) {
+            ww_ksig = ksig;
+            ww_draw_knobs(ww_wob_k < 4u ? ww_wave(fm1_ms, 90u, 5) : 0);
+        }
     }
 
     /* the buddy: beat-synced bob + mouth, occasional blink, excited by keys */

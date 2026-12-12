@@ -1549,6 +1549,7 @@ static int ww_ui_on(void);                    /* willware.c: 1 while the kid scr
 static void ww_ui_macro(uint32_t k, int32_t s);
 static void ww_ui_lead_step(int32_t s);
 static void ww_ui_pack_step(int32_t s);
+static void ww_magic_toggle(void);
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
@@ -1579,15 +1580,31 @@ static void ui_input(void)
     if (ww_ui_on()) {                                   /* Willware kid mode: only transport + octave + REC reach
                                                          * the normal page logic; page buttons are ignored */
         int32_t es;
+        static uint32_t magic_t0;
+        static uint8_t magic_hold, magic_done;
+        uint32_t held = fm1_in.buttons;
         pressed &= (1u << panel.btn[B_PLAY]) | (1u << panel.btn[B_REC]) |
                    (1u << panel.btn[B_OCTUP]) | (1u << panel.btn[B_OCTDN]);
+        /* grown-up activation: hold ARP + SEQ for 1.2 s (page buttons are ignored here) */
+        if (((held >> panel.btn[B_ARP]) & 1u) && ((held >> panel.btn[B_SEQ]) & 1u)) {
+            if (!magic_hold) {
+                magic_hold = 1;
+                magic_t0 = fm1_ms;
+            } else if (!magic_done && fm1_ms - magic_t0 >= 1200u) {
+                magic_done = 1;
+                ww_magic_toggle();
+            }
+        } else {
+            magic_hold = 0;
+            magic_done = 0;
+        }
         for (k = 0; k < 4u; k++)                        /* the four lead macros, read before layer/quiet logic */
             if ((es = panel_enc(EN_K1 + k)) != 0)
                 ww_ui_macro(k, es);
         if ((es = panel_enc(EN_ALGO)) != 0)
-            ww_ui_pack_step(es);
+            ww_ui_lead_step(es);            /* right knob: lead */
         if ((es = panel_enc(EN_PRESET)) != 0)
-            ww_ui_lead_step(es);
+            ww_ui_pack_step(es);            /* left knob: pack */
     }
     if (mom.n && !mom_down()) {                         /* MOMENTARY: LFO let go (or the menu, a layer ..): back */
         mom_restore();
@@ -1806,8 +1823,11 @@ static void ui_input(void)
                 break;                                  /* MIDI LEARN: clear / done (below) */
             if ((fm1_in.buttons & both) == both)
                 song.octave = 0;
-            else
-                song.octave += b == B_OCTDN ? (song.octave > -3 ? -1 : 0) : (song.octave < 3 ? 1 : 0);
+            else {
+                int32_t lo = ww_ui_on() ? -1 : -3;
+                int32_t hi = ww_ui_on() ? 1 : 3;
+                song.octave += b == B_OCTDN ? (song.octave > lo ? -1 : 0) : (song.octave < hi ? 1 : 0);
+            }
             break;
         }
         default:                                        /* page buttons (GLO SCL ENV LFO EDIT ARP): when let go */
@@ -1857,13 +1877,13 @@ static void ui_input(void)
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
         if (ww_ui_on())
-            ww_ui_lead_step(s);                    /* Willware: PRESETS cycles the lead voice */
+            ww_ui_pack_step(s);                    /* Willware: left knob cycles packs */
         else
             presets_turn(s);
     }
     if (!lay && (s = panel_enc(EN_ALGO)) != 0) {   /* ALGORITHM: the selected track, on every page */
         if (ww_ui_on())
-            ww_ui_pack_step(s);                    /* Willware: ALGORITHM cycles packs */
+            ww_ui_lead_step(s);                    /* Willware: right knob cycles the lead voice */
         else
             track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, NTRK - 1));
     }

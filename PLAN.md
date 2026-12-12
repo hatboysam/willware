@@ -239,3 +239,5 @@ confirmed). Revisit if Homebrew ships a Sonoma bottle for pillow again.
 - Real FM-1 smoke test + latency/battery check
 - Kid playtest protocol (1-minute “can play without help” test)
 - Revisit forks for V2 features (Rainbow games/staff, Polly songs, Aisling Journey/Day)
+- "Play a song" mode: whichever key is hit plays the next note of a known melody
+  (guided, no fail state; pick a few kid-friendly tunes)
