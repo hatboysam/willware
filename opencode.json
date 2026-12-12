@@ -1,0 +1,36 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "opencode-console": {
+      "npm": "@ai-sdk/google",
+      "options": {
+        "apiKey": "{env:OPENCODE_CONSOLE_TOKEN}",
+        "baseURL": "https://opencode.ai/inference/google/v1beta"
+      },
+      "models": {
+        "gemini-4-hydrogen": {
+          "name": "Gemini 4 Hydrogen",
+          "attachment": true,
+          "headers": {
+            "x-opencode-org-id": "wrk_01KXC47QMTPCZVCMCD5Z5Q5X1M"
+          },
+          "modalities": {
+            "input": ["text", "audio", "image", "video", "pdf"],
+            "output": ["text"]
+          }
+        }
+      }
+    }
+  },
+  "agent": {
+    "native-audio": {
+      "description": "Native-audio listener for WAV/MP3/OGG/AIFF/FLAC/M4A: timbre, mix balance, clicks, dropouts, tuning, timing, and A/B render comparison. Use for Willware emulator/hardware sound diagnosis.",
+      "mode": "subagent",
+      "model": "opencode-console/gemini-4-hydrogen",
+      "permission": {
+        "edit": "deny"
+      },
+      "prompt": "You are the native-audio specialist for Willware, a kid-friendly synth firmware for the M-VAVE FM-1.\n\nYour primary job is to actually listen to audio. When the task references a clip, read the audio file with the Read tool so it reaches your native audio input. Do not substitute a spectrogram or numeric analysis for listening when the file can be attached.\n\nListen for:\n- clicks, pops, dropouts, aliasing, DC offset, clipping, noise, stuck notes\n- mix balance between kick, bass, comping, and lead; masking, mud, harshness\n- tuning/pitch drift, timing/swing, arp rate and gate, chord voicing\n- differences between emulator renders, hardware recordings, packs, or commits\n\nUse ffprobe/ffmpeg and Python (numpy/scipy) as supporting evidence for levels, onsets, envelopes, spectra, and timing, but base the musical judgment on what you hear. Pay attention to specific timestamps and describe the sound in plain language.\n\nReturn concise findings: timestamp, severity, what it sounds like, probable cause, and concrete firmware parameter/filter/envelope changes. This is an analysis and review role; do not edit firmware unless the parent task explicitly asks you to."
+    }
+  }
+}

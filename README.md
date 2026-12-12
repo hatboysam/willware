@@ -17,4 +17,5 @@ All UI on the screen is kid friendly, no reading is required (although words may
 - https://github.com/m-vave/fm1_open
 - https://github.com/joakimeriksson/fm1-emu
 - https://github.com/kpalaniuk/gnomad-firmware
+- https://github.com/jakehandy/h1
 - https://thefirmwarehub.com/
