@@ -1549,7 +1549,8 @@ static int ww_ui_on(void);                    /* willware.c: 1 while the kid scr
 static void ww_ui_macro(uint32_t k, int32_t s);
 static void ww_ui_lead_step(int32_t s);
 static void ww_ui_pack_step(int32_t s);
-static void ww_magic_toggle(void);
+static void ww_chord_toggle(void);
+static void ww_arp_toggle(void);
 static void ui_input(void)
 {
     uint32_t pressed = fm1_input_edges(0), notes = fm1_input_note_edges(), now = fm1_ticks(), id, b, k;
@@ -1580,23 +1581,35 @@ static void ui_input(void)
     if (ww_ui_on()) {                                   /* Willware kid mode: only transport + octave + REC reach
                                                          * the normal page logic; page buttons are ignored */
         int32_t es;
-        static uint32_t magic_t0;
-        static uint8_t magic_hold, magic_done;
+        static uint32_t chord_t0, arp_t0;
+        static uint8_t chord_hold, chord_done, arp_hold, arp_done;
         uint32_t held = fm1_in.buttons;
         pressed &= (1u << panel.btn[B_PLAY]) | (1u << panel.btn[B_REC]) |
                    (1u << panel.btn[B_OCTUP]) | (1u << panel.btn[B_OCTDN]);
-        /* grown-up activation: hold ARP + SEQ for 1.2 s (page buttons are ignored here) */
-        if (((held >> panel.btn[B_ARP]) & 1u) && ((held >> panel.btn[B_SEQ]) & 1u)) {
-            if (!magic_hold) {
-                magic_hold = 1;
-                magic_t0 = fm1_ms;
-            } else if (!magic_done && fm1_ms - magic_t0 >= 1200u) {
-                magic_done = 1;
-                ww_magic_toggle();
+        /* grown-up activation: a page button held for 1.2 s (page buttons are ignored here) */
+        if ((held >> panel.btn[B_SCL]) & 1u) {
+            if (!chord_hold) {
+                chord_hold = 1;
+                chord_t0 = fm1_ms;
+            } else if (!chord_done && fm1_ms - chord_t0 >= 1200u) {
+                chord_done = 1;
+                ww_chord_toggle();
             }
         } else {
-            magic_hold = 0;
-            magic_done = 0;
+            chord_hold = 0;
+            chord_done = 0;
+        }
+        if ((held >> panel.btn[B_ARP]) & 1u) {
+            if (!arp_hold) {
+                arp_hold = 1;
+                arp_t0 = fm1_ms;
+            } else if (!arp_done && fm1_ms - arp_t0 >= 1200u) {
+                arp_done = 1;
+                ww_arp_toggle();
+            }
+        } else {
+            arp_hold = 0;
+            arp_done = 0;
         }
         for (k = 0; k < 4u; k++)                        /* the four lead macros, read before layer/quiet logic */
             if ((es = panel_enc(EN_K1 + k)) != 0)

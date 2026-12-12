@@ -29,7 +29,7 @@ static const ww_packdef_t ww_packs[] = {
 };
 #define WW_NPACK ((uint8_t)(sizeof ww_packs / sizeof ww_packs[0]))
 static uint8_t ww_pack;
-static uint8_t ww_magic;               /* grown-up chord+arp mode */
+static uint8_t ww_chord_on, ww_arp_on;  /* grown-up modes, independent */
 
 /* vivid fixed colours (RGB565, no palette) for the showcase instruments */
 #define WW_RGB(r, g, b) ((uint16_t)((((uint32_t)(r) & 0xF8u) << 8) | (((uint32_t)(g) & 0xFCu) << 3) | (((uint32_t)(b) & 0xF8u) >> 3)))
@@ -110,20 +110,28 @@ static void ww_sound(track_t *t, uint32_t eng, uint32_t pi)
         t->p[P_DIST + i] = (int16_t)(e->presets[pi].fx[i] ? e->presets[pi].fx[i] - 1 : 0);
 }
 
-/* grown-up MAGIC: one key -> a diatonic triad, arpeggiated up/down */
-static void ww_magic_voice(track_t *l)
+/* grown-up modes on top of the pack lead: chords and/or an arpeggiator */
+static void ww_lead_extras(track_t *l)
 {
-    l->p[P_VOICE] = V_POLY;
-    l->p[P_CHRD] = 1;               /* DIA3, from the track's scale */
-    l->p[P_VOIC] = 1;               /* OPEN */
-    l->p[P_AMODE] = 3;              /* UPDN */
-    l->p[P_ARATE] = 1;              /* 1/8 */
-    l->p[P_AOCT] = 1;
-    l->p[P_AGATE] = 72;
-    l->p[P_AHOLD] = 0;
-    l->p[P_APROB] = 0;
-    l->p[P_ASWING] = 0;
-    l->p[P_AORDER] = 0;
+    if (ww_chord_on) {
+        l->p[P_VOICE] = V_POLY;     /* a chord needs poly */
+        l->p[P_CHRD] = 1;           /* DIA3, from the track's scale */
+        l->p[P_VOIC] = 1;           /* OPEN */
+    } else {
+        l->p[P_CHRD] = 0;
+    }
+    if (ww_arp_on) {
+        l->p[P_AMODE] = 3;          /* UPDN */
+        l->p[P_ARATE] = 1;          /* 1/8 */
+        l->p[P_AOCT] = 1;
+        l->p[P_AGATE] = 72;
+        l->p[P_AHOLD] = 0;
+        l->p[P_APROB] = 127;         /* always fire */
+        l->p[P_ASWING] = 0;
+        l->p[P_AORDER] = 0;
+    } else {
+        l->p[P_AMODE] = 0;
+    }
 }
 
 /* the pack's character on top of a lead preset: voicing, sends, insertion.
@@ -158,20 +166,11 @@ static void ww_lead_voice(track_t *l)
         l->p[P_IC] = 104;           /* LEVEL */
         l->p[P_IMIX] = 118;
     }
-    if (ww_magic)
-        ww_magic_voice(l);
+    ww_lead_extras(l);
 }
 
-static void ww_magic_toggle(void)
-{
-    track_t *l = &trk[WW_LEAD_TRK];
-    ww_magic = (uint8_t)(ww_magic ? 0u : 1u);
-    if (!ww_magic) {
-        l->p[P_CHRD] = 0;
-        l->p[P_AMODE] = 0;
-    }
-    ww_lead_voice(l);
-}
+static void ww_chord_toggle(void) { ww_chord_on = (uint8_t)!ww_chord_on; ww_lead_voice(&trk[WW_LEAD_TRK]); }
+static void ww_arp_toggle(void)   { ww_arp_on = (uint8_t)!ww_arp_on;     ww_lead_voice(&trk[WW_LEAD_TRK]); }
 
 /* sane, deterministic common parameters for every pack track */
 static void ww_common(track_t *t)
@@ -785,8 +784,10 @@ static void ww_draw_static(void)
 
     cv_begin(240, 28, T_BG);
     cv_text(8, 3, &AF_M, "WILLWARE", T_TEXT);
-    if (ww_magic)
-        cv_text(150, 4, &AF_S, "MAGIC", WW_PURPLE);
+    if (ww_chord_on)
+        cv_text(140, 4, &AF_S, "CHRD", WW_YELLOW);
+    if (ww_arp_on)
+        cv_text(178, 4, &AF_S, "ARP", WW_PURPLE);
     if (song.playing) {
         cv_rect(206, 6, 8, 16, T_ACCENT);
         cv_rect(218, 6, 8, 16, T_ACCENT);
@@ -1134,7 +1135,7 @@ static int ww_ui_draw(void)
     sig = song.playing ? 1u : 0u;
     sig = sig * 131u + (uint32_t)ww_pack;
     sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
-    sig = sig * 131u + (uint32_t)ww_magic;
+    sig = sig * 131u + (uint32_t)((ww_chord_on ? 1u : 0u) | (ww_arp_on ? 2u : 0u));
     if (ui.force || sig != ww_sig) {
         ww_sig = sig;
         ww_csig = 0xFFFFFFFFu;          /* force the character with it */
