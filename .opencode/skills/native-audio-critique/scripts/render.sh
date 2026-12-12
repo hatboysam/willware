@@ -11,8 +11,8 @@ pack=${2:-2}
 secs=${3:-20}
 bin="$root/build/host/ww_render"
 mkdir -p "$root/build/host"
-if [ ! -x "$bin" ] || [ "$here/ww_render.c" -nt "$bin" ]; then
-    cc -O2 -w -I"$root/build/gen" -I"$root/firmware/src" -I"$root/firmware/bsp/chip" \
-       -I"$root" -o "$bin" "$here/ww_render.c" -lm
-fi
+# Always compile: the renderer includes the firmware sources, so a cached binary
+# would silently render the previous pack code.
+cc -O2 -w -I"$root/build/gen" -I"$root/firmware/src" -I"$root/firmware/bsp/chip" \
+   -I"$root" -o "$bin" "$here/ww_render.c" -lm
 exec "$bin" "$out" "$pack" "$secs"
