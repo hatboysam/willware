@@ -2,6 +2,7 @@
  * Scratch host renderer for Willware packs: the real Felucca DSP through tests/hostsim.c.
  *   ww_render OUT.wav [PACK] [SECONDS]
  * env: LEAD=1  a scratch bossa-ish melody on track 4 (judge the live lead tone)
+ *      LEAD_IDX=n  use the pack's nth lead voice (0..nleads-1) with LEAD=1
  *      SOLO=n  mute the other tracks (1 drums, 2 bass, 3 chords, 4 lead)
  */
 #include <stdio.h>
@@ -20,6 +21,7 @@ int main(int argc, char **argv)
     int pack = argc > 2 ? atoi(argv[2]) : 2;
     int secs = argc > 3 ? atoi(argv[3]) : 20;
     int solo = getenv("SOLO") ? atoi(getenv("SOLO")) : 0;
+    int lead_idx = getenv("LEAD_IDX") ? atoi(getenv("LEAD_IDX")) : -1;
     uint32_t f, i, frames;
     FILE *w;
 
@@ -28,6 +30,14 @@ int main(int argc, char **argv)
     for (i = 0; i < NTRK; i++) {
         trk[i].engine = trk[i].eng_req;
         eng_mem_claim(&trk[i]);
+    }
+
+    if (lead_idx >= 0) {                     /* one of the pack's own leads, not the default */
+        const ww_packdef_t *pd = &ww_packs[ww_pack];
+        ww_sound(&trk[3], pd->leng, pd->leads[lead_idx % pd->nleads]);
+        ww_lead_voice(&trk[3]);
+        trk[3].engine = trk[3].eng_req;
+        eng_mem_claim(&trk[3]);
     }
 
     if (getenv("LEAD")) {                    /* a stand-in for a live player, not the pack */

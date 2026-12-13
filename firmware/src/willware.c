@@ -141,10 +141,11 @@ static void ww_lead_voice(track_t *l)
 {
     l->p[P_LEVEL] = 118;
     if (ww_pack == 0) {             /* TECHNO: wide poly lead (true chords) */
+        l->p[P_LEVEL] = 112;
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 10;
         l->p[P_CHOR] = 45; l->p[P_DLY] = 40; l->p[P_REV] = 26; l->p[P_GLIDE] = 6;
     } else if (ww_pack == 1) {      /* HOUSE: warm poly organ/lead */
-        l->p[P_LEVEL] = 104;        /* -4 dB, under the chords */
+        l->p[P_LEVEL] = 108;        /* level-matched to the other packs */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
         l->p[P_CHOR] = 40; l->p[P_DLY] = 28; l->p[P_REV] = 34; l->p[P_GLIDE] = 2;
         l->p[P_ATK] = 34; l->p[P_DEC] = 55; l->p[P_SUS] = 110; l->p[P_REL] = 74;   /* ~220 ms tail */
@@ -155,7 +156,7 @@ static void ww_lead_voice(track_t *l)
         l->p[P_LPHASE] = 32; l->p[P_LD_AMP] = 26;
         l->p[P_ITYPE] = 0;
     } else if (ww_pack == 2) {      /* BOSSA: soft modeled nylon string */
-        l->p[P_LEVEL] = 110;        /* under the comping, not over it */
+        l->p[P_LEVEL] = 112;        /* level-matched to the other packs */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 0;
         l->p[P_CHOR] = 8; l->p[P_DLY] = 16; l->p[P_REV] = 38; l->p[P_GLIDE] = 0;
         l->p[P_E1] = 32;            /* STRC: near-ideal string, little inharmonic "marimba" */
@@ -169,6 +170,7 @@ static void ww_lead_voice(track_t *l)
         l->p[P_SGATE] = 84;
         l->p[P_ITYPE] = 0;
     } else {                        /* ROCK: electric guitar (distorted saw, no fuzz smear) */
+        l->p[P_LEVEL] = 98;         /* level-matched to the other packs */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
         l->p[P_CHOR] = 0; l->p[P_DLY] = 16; l->p[P_REV] = 14; l->p[P_GLIDE] = 0;
         l->p[P_E0] = 0;             /* saw */
@@ -270,7 +272,7 @@ static void ww_apply_pack(uint8_t pack)
     /* T1 drums (lanes: 0 KICK 1 SNARE 2 CLAP 3 HAT 4 OPENHAT 5 TOM 6 RIM 7 BELL) */
     d = &trk[0];
     ww_sound(d, ENGI_DRUM, 0);
-    d->p[P_LEVEL] = 112;
+    d->p[P_LEVEL] = 100;
     b = &trk[1];
     c = &trk[2];
     if (ww_pack == 0) {             /* TECHNO: four-floor, acid 303, rave stabs */
@@ -289,7 +291,7 @@ static void ww_apply_pack(uint8_t pack)
         ww_addhit(d, 7, 0x40); ww_addhit(d, 15, 0x40); /* rim pickups */
         ww_acc(d, 4, 0x1); ww_acc(d, 12, 0x1);         /* kick lift */
         ww_sound(b, 0, 4 /* ACID */);                  /* 303 line */
-        b->p[P_LEVEL] = 104; b->p[P_E4] = 58; b->p[P_E5] = 108;
+        b->p[P_LEVEL] = 92; b->p[P_E4] = 58; b->p[P_E5] = 108;
         b->p[P_E6] = 44; b->p[P_SGATE] = 50; b->p[P_GLIDE] = 12; b->p[P_DIST] = 30;
         {
             static const uint8_t AC[16] = {45,45,57,45, 48,45,52,45,
@@ -302,13 +304,13 @@ static void ww_apply_pack(uint8_t pack)
             }
         }
         ww_sound(c, 0, 3 /* PWM STR */);               /* Am7 rave stab */
-        c->p[P_LEVEL] = 70; c->p[P_SGATE] = 28; c->p[P_E4] = 82; c->p[P_E6] = 26;
+        c->p[P_LEVEL] = 62; c->p[P_SGATE] = 28; c->p[P_E4] = 82; c->p[P_E6] = 26;
         ww_chord(c, 4, 60, 64, 67);  ww_chord(c, 12, 60, 64, 67);
         ww_chord(c, 14, 57, 60, 64);
         ww_nacc(c, 4); ww_nacc(c, 12);
     } else if (ww_pack == 1) {      /* HOUSE: four-floor, offbeat organ stabs, pumping bass */
         ww_sound(d, ENGI_DRUM, 2 /* TIGHT KIT */);
-        d->p[P_LEVEL] = 112;
+        d->p[P_LEVEL] = 109;
         d->p[P_LN0] = 127; d->p[P_LN1] = 0;   d->p[P_LN2] = 84;
         d->p[P_LN3] = 46;  d->p[P_LN4] = 82;  d->p[P_LN5] = 0;
         d->p[P_LN6] = 40;  d->p[P_LN7] = 0;
@@ -340,7 +342,7 @@ static void ww_apply_pack(uint8_t pack)
         }
 
         ww_sound(b, 0, 2 /* SQR BASS */);
-        b->p[P_LEVEL] = 108;
+        b->p[P_LEVEL] = 109;
         b->p[P_E4] = 50;    /* CUT */
         b->p[P_E5] = 24;    /* RES */
         b->p[P_E6] = 18;    /* DRV */
@@ -372,7 +374,7 @@ static void ww_apply_pack(uint8_t pack)
         }
 
         ww_sound(c, 0, 3 /* PWM STR */);
-        c->p[P_LEVEL] = 86;  /* +6 dB: warm stabs, not buried */
+        c->p[P_LEVEL] = 89;  /* warm stabs, level-matched */
         c->p[P_SGATE] = 40;  c->p[P_SSWING] = 30;
         c->p[P_E4] = 72;     /* CUT: warm */
         c->p[P_E6] = 16;     /* DRV */
@@ -399,7 +401,7 @@ static void ww_apply_pack(uint8_t pack)
         }
     } else if (ww_pack == 2) {      /* BOSSA: brushes, 3-2 clave, nylon comping, upright bass */
         ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT: acoustic weight */);
-        d->p[P_LEVEL] = 104;
+        d->p[P_LEVEL] = 122;
         d->p[P_LN0] = 76;  d->p[P_LN1] = 44;  d->p[P_LN2] = 0;
         d->p[P_LN3] = 26;  d->p[P_LN4] = 0;   d->p[P_LN5] = 0;
         d->p[P_LN6] = 52;  d->p[P_LN7] = 0;            /* rim/clave, no cymbal */
@@ -431,7 +433,7 @@ static void ww_apply_pack(uint8_t pack)
         }
 
         ww_sound(b, 0, 5 /* SINE KEY */);              /* round upright bass */
-        b->p[P_LEVEL] = 100;
+        b->p[P_LEVEL] = 118;
         b->p[P_E0] = 2;     /* TRI: wood, not a sub */
         b->p[P_E1] = 0;
         b->p[P_E2] = 40;
@@ -465,7 +467,7 @@ static void ww_apply_pack(uint8_t pack)
         }
 
         ww_sound(c, ENGI_PHYS, 2 /* PLUCK: modeled nylon */);
-        c->p[P_LEVEL] = 72;
+        c->p[P_LEVEL] = 98;
         c->p[P_E1] = 46;    /* STRC: nylon, not steel */
         c->p[P_E2] = 50;    /* BRIT: warm */
         c->p[P_E3] = 96;    /* DAMP */
@@ -505,6 +507,7 @@ static void ww_apply_pack(uint8_t pack)
         }
     } else {                        /* ROCK: deep kit, backbeat, power chords, round bass */
         ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT */);      /* acoustic weight, real drums */
+        d->p[P_LEVEL] = 91;
         d->p[P_LN0] = 127; d->p[P_LN1] = 118; d->p[P_LN2] = 0;
         d->p[P_LN3] = 46;  d->p[P_LN4] = 86;  d->p[P_LN5] = 104;
         d->p[P_LN6] = 0;   d->p[P_LN7] = 0;            /* no bell / cowbell */
@@ -523,7 +526,7 @@ static void ww_apply_pack(uint8_t pack)
         ww_addhit(d, 13, 0x20);                        /* tom fill */
         ww_addhit(d, 15, 0x22);                        /* snare+tom fill */
         ww_sound(b, 0, 7 /* SUB BASS */);              /* round, deep electric bass */
-        b->p[P_LEVEL] = 112; b->p[P_E4] = 58; b->p[P_E5] = 16; b->p[P_E6] = 24;
+        b->p[P_LEVEL] = 91; b->p[P_E4] = 58; b->p[P_E5] = 16; b->p[P_E6] = 24;
         b->p[P_DIST] = 20; b->p[P_SGATE] = 52;
         {
             static const uint8_t RB[8] = {45,45,43,43,50,50,45,45}; /* A A G G D D A A */
@@ -985,10 +988,29 @@ static void ww_draw_knobs(int32_t tilt)
     cv_blit(0, 190);
 }
 
-static void ww_draw_static(void)
+/* repaint only the gaps and margins a knob reaction can have touched. The
+ * content regions (title, buddy, chips, knobs) are fully overwritten by their
+ * own blits; these gaps are background, so filling them cannot flash. Never
+ * clear the whole panel here: on hardware that is a visible wipe. */
+static void ww_clean_gaps(void)
+{
+    lcd_fill(0, 28, 240, 6, T_BG);      /* title -> buddy */
+    lcd_fill(0, 34, 40, 100, T_BG);     /* left of the buddy */
+    lcd_fill(200, 34, 40, 100, T_BG);   /* right of the buddy */
+    lcd_fill(0, 134, 240, 14, T_BG);    /* buddy -> chips */
+    lcd_fill(0, 148, 8, 34, T_BG);      /* chip margins */
+    lcd_fill(116, 148, 8, 34, T_BG);
+    lcd_fill(232, 148, 8, 34, T_BG);
+    lcd_fill(0, 182, 240, 8, T_BG);     /* chips -> knobs */
+}
+
+static void ww_draw_static(uint8_t full)
 {
     uint32_t k;
-    lcd_fill(0, 0, 240, 240, T_BG);
+    if (full)
+        lcd_fill(0, 0, 240, 240, T_BG);
+    else
+        ww_clean_gaps();
 
     cv_begin(240, 28, T_BG);
     cv_text(8, 3, &AF_M, "WILLWARE", T_TEXT);
@@ -1373,6 +1395,7 @@ static int ww_ui_draw(void)
 {
     uint32_t k, sig, csig, ksig;
     static uint32_t ww_sig = 0xFFFFFFFFu, ww_csig = 0xFFFFFFFFu, ww_ksig = 0xFFFFFFFFu;
+    static uint8_t ww_drawn;
     uint32_t beat, ph;
     int32_t bob = 0, mouth = 3, blink;
     if (!ww_mode)
@@ -1401,9 +1424,11 @@ static int ww_ui_draw(void)
     sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
     sig = sig * 131u + (uint32_t)((ww_chord_on ? 1u : 0u) | (ww_arp_on ? 2u : 0u));
     if (ui.force || sig != ww_sig) {
+        uint8_t full = (uint8_t)(!ww_drawn || ui.force);
+        ww_drawn = 1;
         ww_sig = sig;
         ww_csig = 0xFFFFFFFFu;          /* force the character with it */
-        ww_draw_static();
+        ww_draw_static(full);
         ww_ksig = 0xFFFFFFFFu;          /* then the strip with it */
     }
 

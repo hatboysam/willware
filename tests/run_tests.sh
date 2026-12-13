@@ -218,6 +218,11 @@ run "DSP signed arithmetic: fixed DC/lowcut/FM6 vectors and phase wrap" "$OUT/si
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/phys_signed_test" tests/phys_signed_test.c -lm
 run "PHYS: signed output and frozen baseline render" "$OUT/phys_signed_test"
 
+$CC -Ibuild/gen -Ifirmware/src -o "$OUT/willware_test" tests/willware_test.c -lm
+run "Willware: packs, scale lock, polyphony, chord / ARP" "$OUT/willware_test"
+$CC -Ibuild/gen -Ifirmware/src -o "$OUT/loudness_test" tests/loudness_test.c -lm
+run "Willware loudness: auto and lead mixes stay within a 2.5 dB band" "$OUT/loudness_test"
+
 $CC -Ibuild/gen -Ifirmware/src -o "$OUT/uart_dma_test" tests/uart_dma_test.c -lm
 run "TRS UART: pending events, stale counts, exact packets and continuous traffic" "$OUT/uart_dma_test"
 
