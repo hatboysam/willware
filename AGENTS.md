@@ -14,6 +14,8 @@ reward a child with no musical training. `README.md` is the product vision;
 | Full regression gate | `tests/run_tests.sh` |
 | Print the emulator path | `.opencode/skills/visual-critique/scripts/get-emu.sh` |
 | Run the emulator | `fm1-live --fwsc build/felucca.fwsc` |
+| Check the connected FM-1 | `tools/flash.sh --info` |
+| Flash the connected FM-1 | `tools/flash.sh` |
 
 The build needs Docker, the JieLi toolchain (`tools/get_toolchain.sh`,
 `~/.jieli/toolchain`), the AC79 SDK (`~/fw-AC79_AIoT_SDK`), and Python with
@@ -36,9 +38,12 @@ cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/bsp/chip \
 | `firmware/src/ui_draw.c` | Calls `ww_ui_draw()` before drawing the normal page. |
 | `firmware/src/main.c` | Calls `ww_boot()` at startup. |
 | `tests/willware_test.c` | Pack structure, scale lock, polyphony, chord/ARP invariants. |
+| `tests/loudness_test.c` | Auto-mix and lead-mix loudness guard across all packs. |
+| `tools/flash.sh` | One-command build + USB-MIDI flash, with its own Python venv. |
 | `opencode.json` | `native-audio` and `visual-critic` subagent definitions. |
 | `.opencode/skills/native-audio-critique/` | Host audio renderer, parameter map, listening workflow. |
 | `.opencode/skills/visual-critique/` | fm1-live capture scripts, contact sheets, visual code map. |
+| `.opencode/skills/flash-fm1/` | Flash workflow, options, and recovery notes. |
 
 ## Willware architecture
 
@@ -91,6 +96,13 @@ Then ask the `native-audio` subagent with file paths only, a hard word budget,
 and a request for `score /10`, top 3 ordered issues, and concrete fixes. Re-render
 the smallest change and follow up in the **same subagent session**. Stop after
 2–3 rounds or when the remaining issue is outside the pack's means.
+
+Loudness is part of the pack contract, not a final mix tweak. `tests/loudness_test.c`
+renders every pack's auto mix and default-lead mix and requires them to sit in the
+same band (roughly -17 dBFS lead, -19 dBFS auto, peaks below -2.5 dBFS). When a
+pack is added or a lead is replaced, render it and adjust `P_LEVEL` until the
+guard passes; do not make the test fit the mix. `LEAD_IDX=n` renders one of the
+pack's other lead voices with the scratch melody.
 
 Parameter meanings, level/time tables, and previous bossa values are in
 `.opencode/skills/native-audio-critique/references/willware-audio-params.md`.
@@ -168,15 +180,30 @@ fm1-live (or use F4) so it loads the new `build/felucca.fwsc`.
 - **K4 is a centered star spiral**, not a rocket. Reactions are centered at
   `(120, 86)` and drawn directly with `lcd_fill`.
 - **Reset signatures after a full-screen reaction** (`ww_sig`/`ww_csig`), or the
-  chrome and buddy will not come back.
+  chrome and buddy will not come back. **Do not follow that with a full-screen
+  `lcd_fill`:** on hardware it blanks the panel for ~77 ms and reads as the
+  release flicker. `ww_draw_static(0)` cleans only the gaps/margins and lets the
+  title, buddy, chips and knobs redraw themselves; reserve `ww_draw_static(1)` for
+  the first draw or `ui.force`.
 - **Keep redraws regional.** A full 240x240 redraw per frame is the usual cause
-  of flicker and missed real-time audio.
+  of flicker and missed real-time audio. Test LCD timing with
+  `FM1_LCD_TIMED=1` when checking a redraw path.
+
+## Flashing
+
+`tools/flash.sh` is the only supported path. It builds the latest package,
+creates `build/.flash-venv` with `mido`/`python-rtmidi` on first use, checks the
+connected FM-1, flashes, and verifies the identity. Use `--info` to only check,
+`--no-build` for a package that is already current, and `--dry-run` to stop before
+the write. The full workflow and recovery steps are in
+`.opencode/skills/flash-fm1/SKILL.md`.
 
 ## Verification and git
 
 - After a pack/DSP change: render the affected pack and listen before claiming it
-  is better.
+  is better; run `tests/loudness_test.c` to keep pack and lead levels in band.
 - After a drawing change: rebuild and capture a contact sheet before judging it.
+  For release/redraw flicker, capture with `FM1_LCD_TIMED=1`.
 - After a logic change: run `tests/quick.sh` (or at least the direct
   `willware_test` compile above).
 - Change `tests/golden.txt` only for intentional sound changes, via
