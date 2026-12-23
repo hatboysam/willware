@@ -39,6 +39,7 @@ cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/bsp/chip \
 | `firmware/src/main.c` | Calls `ww_boot()` at startup. |
 | `tests/willware_test.c` | Pack structure, scale lock, polyphony, chord/ARP invariants. |
 | `tests/loudness_test.c` | Auto-mix and lead-mix loudness guard across all packs. |
+| `docs/h1-graphics-style.md` | h1 graphics/style reference, COZY style breakdown, and Willware visual priorities. |
 | `tools/flash.sh` | One-command build + USB-MIDI flash, with its own Python venv. |
 | `opencode.json` | `native-audio` and `visual-critic` subagent definitions. |
 | `.opencode/skills/native-audio-critique/` | Host audio renderer, parameter map, listening workflow. |
@@ -127,6 +128,8 @@ fixes by function name; then recapture and follow up in the same session.
 
 The drawing functions, dirty-signature rules, input syntax, and budget notes are
 in `.opencode/skills/visual-critique/references/willware-visual-code.md`.
+Before changing scenes, colour, layout, or motion, read
+`docs/h1-graphics-style.md` for the h1 style grammar and Willware visual priorities.
 A 4 px sparkle is visible at 240x240; a 1 px detail usually is not.
 
 ## fm1-live controls and scripting

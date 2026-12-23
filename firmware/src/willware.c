@@ -568,7 +568,7 @@ static void ww_apply_pack(uint8_t pack)
 /* boot hook: fm1_main calls this after autosave_boot */
 static void ww_boot(void)
 {
-    ww_apply_pack(0);
+    ww_apply_pack(0);               /* TECHNO */
 }
 
 #ifndef WILLWARE_NO_UI
@@ -619,22 +619,6 @@ static const ww_macro_t *ww_lead_macros(void)
     if (pi < 0 || pi >= 12)
         pi = 0;
     return ww_macros[pi];
-}
-
-/* each lead has a body: 0 round, 1 tall, 2 wide, 3 spiky */
-static uint8_t ww_shape(void)
-{
-    int32_t pi = trk[WW_LEAD_TRK].preset;
-    switch (pi) {
-    case 2: case 7: case 10:
-        return 1;                        /* basses, wind: tall */
-    case 9:
-        return 2;                        /* brass: wide */
-    case 0: case 4: case 6: case 8:
-        return 3;                        /* lead/acid/rave/pluck: spiky */
-    default:
-        return 0;                        /* pads, keys, strings: round */
-    }
 }
 
 /* full-screen takeover animation while a knob is turned */
@@ -738,79 +722,6 @@ static void ww_ui_pack_step(int32_t s)
     ww_aud_t0 = fm1_ms;
 }
 
-/* the animated buddy: bobs and mouths on the beat, blinks, sleeps when stopped.
- * Drawn into its own region only, so the static chrome is never repainted. */
-static void ww_draw_char(int32_t bob, int32_t sway, int32_t arm, int32_t mouth, int32_t eyeh,
-                         int32_t dot, uint8_t playing, uint8_t keys)
-{
-    int32_t i, bx, by, bw, bh, r, ex, ey, cy;
-    int32_t sq = ww_react_sq, face = ww_react_face;
-    uint8_t sh = ww_shape();
-    cv_begin(160, 100, T_BG);
-
-    /* four beat dots (light up in sequence while playing) */
-    for (i = 0; i < 4; i++)
-        cv_rect(50 + i * 16, 94, 8, 5, (playing && i == dot) ? T_ACCENT : T_DIM);
-
-    switch (sh) {
-    case 1: bx = 46; by = 2;  bw = 68;  bh = 84; r = 24; break;   /* tall */
-    case 2: bx = 20; by = 22; bw = 120; bh = 54; r = 24; break;   /* wide */
-    case 3: bx = 34; by = 10; bw = 92;  bh = 70; r = 22; break;   /* spiky */
-    default: bx = 30; by = 8; bw = 100; bh = 74; r = 26; break;   /* round */
-    }
-    bx += sway;
-    by += bob;
-    bx += sq / 2;                        /* squash / stretch around the centre */
-    by -= sq / 2;
-    bw -= sq;
-    bh += sq;
-    arm -= face * 6 / 255;               /* arms lift a little on a hit */
-
-    /* arms, out to the body's sides, raising on the beat */
-    cv_rect(bx - 14, by + 34 + arm, 12, 16, T_THEME);
-    cv_rect(bx + bw + 2, by + 34 + arm, 12, 16, T_THEME);
-
-    cv_rrect(bx, by, bw, bh, r, T_THEME, T_BG);
-
-    /* head decoration per shape */
-    if (sh == 1)                                  /* tall: halo */
-        cv_rect(bx + bw / 2 - 11, by - 6, 22, 3, T_ACCENT);
-    else if (sh == 2) {                           /* wide: ears */
-        cv_rect(bx - 8, by + 16, 8, 16, T_THEME);
-        cv_rect(bx + bw, by + 16, 8, 16, T_THEME);
-    } else {                                      /* round/spiky: antenna (+ horns) */
-        cv_rect(bx + bw / 2 - 2, by - 7, 4, 9, T_ACCENT);
-        if (sh == 3) {
-            cv_rect(bx + 4, by - 2, 8, 8, T_ACCENT);
-            cv_rect(bx + bw - 12, by - 2, 8, 8, T_ACCENT);
-        }
-    }
-
-    /* eyes and mouth, placed by the body's centre; the face reacts to a knob turn */
-    ex = bx + bw / 2;
-    ey = by + bh / 3;
-    cy = by + bh * 2 / 3;
-    {
-        int32_t ew = 10 + face * 6 / 255;
-        int32_t eh = eyeh + face * 4 / 255;
-        int32_t mw = 20 + face * 4 / 255;
-        int32_t mh = mouth + face * 10 / 255;
-        cv_rect(ex - 15 - ew / 2, ey, ew, eh, T_INK);
-        cv_rect(ex + 15 - ew / 2, ey, ew, eh, T_INK);
-        cv_rect(ex - mw / 2, cy, mw, mh, T_INK);
-    }
-
-    /* little sparkles while a key is held */
-    if (keys) {
-        cv_rect(bx - 2, by - 16, 4, 4, T_ACCENT);
-        cv_rect(bx + bw - 2, by - 12, 4, 4, T_ACCENT);
-        cv_rect(bx - 4, by + bh + 2, 4, 4, T_ACCENT);
-        cv_rect(bx + bw + 2, by + bh - 2, 4, 4, T_ACCENT);
-    }
-    cv_blit(40, 34);
-}
-
-/* static chrome: title, transport shape, pack/lead chips, macro bars */
 /* a little icon on a knob's face, chosen by what the knob controls */
 enum { WI_SUN, WI_SPARK, WI_RINGS, WI_ROCKET, WI_NOTE, WI_FALL,
        WI_SWIRL, WI_STAR, WI_WAVE, WI_FLAME, WI_BOLT, WI_TIRE };
@@ -952,13 +863,13 @@ static void ww_draw_knobs(int32_t tilt)
 {
     const ww_macro_t *m = ww_lead_macros();
     uint32_t k;
-    cv_begin(240, 46, T_BG);
+    cv_begin(240, 38, T_BG);
     for (k = 0; k < 4u; k++) {
-        int32_t cx = (int32_t)k * 60 + 30, cy = 15, rr;
+        int32_t cx = (int32_t)k * 60 + 30, cy = 19, rr;
         uint32_t we = fm1_ms - ww_wob_t0;
         int32_t active = (k == ww_wob_k);
         int32_t grow = 0;
-        uint16_t col, white;
+        uint16_t face, arc;
         if (active) {                       /* pop out fast, then settle */
             if (we < 90u)
                 grow = (int32_t)(we * 3u / 90u);
@@ -967,8 +878,9 @@ static void ww_draw_knobs(int32_t tilt)
             else
                 grow = 1;
         }
-        col = active || ww_wob_k >= 4u ? WW_KCOL[k] : ww_dim565(WW_KCOL[k], 175);
-        white = active || ww_wob_k >= 4u ? WW_WHITE : ww_dim565(WW_WHITE, 175);
+        /* quiet white/grey knobs so the scene keeps the colour */
+        face = active || ww_wob_k >= 4u ? WW_WHITE : ww_dim565(WW_WHITE, 140);
+        arc = active || ww_wob_k >= 4u ? WW_WHITE : ww_mix565(WW_TRACK, WW_WHITE, 140);
         {
             int32_t span = (int32_t)m[k].hi - (int32_t)m[k].lo;
             int32_t v = trk[WW_LEAD_TRK].p[m[k].param];
@@ -977,87 +889,47 @@ static void ww_draw_knobs(int32_t tilt)
             if (f > 64) f = 64;
             rr = 12 + grow;
             ww_ring(cx, cy, 14, 64, ww_dim565(WW_TRACK, active ? 0u : 90u), 2);
-            ww_disc(cx, cy, rr, col);
+            ww_disc(cx, cy, rr, face);
             if (active)
                 ww_ring(cx, cy, rr - 1, 64, WW_WHITE, 1);   /* the turned one gets a white rim */
-            ww_ring(cx, cy, 14, f, white, 2);
-            ww_icon(cx, cy, ww_pack_icons[ww_pack % (sizeof ww_pack_icons / sizeof ww_pack_icons[0])][k], col);
+            ww_ring(cx, cy, 14, f, arc, 2);
+            ww_icon(cx, cy, ww_pack_icons[ww_pack % (sizeof ww_pack_icons / sizeof ww_pack_icons[0])][k], face);
             cv_rect(cx - 1 + (active ? tilt : 0), cy - rr + 3, 2, 4, WW_DARK);
         }
     }
-    cv_blit(0, 190);
+    cv_blit(0, 202);
 }
 
-/* repaint only the gaps and margins a knob reaction can have touched. The
- * content regions (title, buddy, chips, knobs) are fully overwritten by their
- * own blits; these gaps are background, so filling them cannot flash. Never
- * clear the whole panel here: on hardware that is a visible wipe. */
-static void ww_clean_gaps(void)
+/* transient pack + lead labels after a change; the scene owns the rest of the screen */
+static void ww_draw_flash(void)
 {
-    lcd_fill(0, 28, 240, 6, T_BG);      /* title -> buddy */
-    lcd_fill(0, 34, 40, 100, T_BG);     /* left of the buddy */
-    lcd_fill(200, 34, 40, 100, T_BG);   /* right of the buddy */
-    lcd_fill(0, 134, 240, 14, T_BG);    /* buddy -> chips */
-    lcd_fill(0, 148, 8, 34, T_BG);      /* chip margins */
-    lcd_fill(116, 148, 8, 34, T_BG);
-    lcd_fill(232, 148, 8, 34, T_BG);
-    lcd_fill(0, 182, 240, 8, T_BG);     /* chips -> knobs */
-}
+    const engine_t *le = ENGINES[eng_idx(trk[WW_LEAD_TRK].eng_req)];
+    const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
+    if (ww_pack == 3)
+        ln = "E GUITAR";
+    else if (ww_pack == 2 && trk[WW_LEAD_TRK].eng_req == ENGI_PHYS &&
+             trk[WW_LEAD_TRK].preset == 2)
+        ln = "GUITAR";
 
-static void ww_draw_static(uint8_t full)
-{
-    uint32_t k;
-    if (full)
-        lcd_fill(0, 0, 240, 240, T_BG);
-    else
-        ww_clean_gaps();
+    cv_begin(116, 26, T_BG);
+    cv_rrect(0, 0, 116, 26, 7, WW_NEBULA, T_BG);
+    cv_frame(1, 1, 114, 24, WW_CYAN);
+    cv_rect(8, 8, 4, 4, WW_YELLOW);
+    cv_rect(13, 8, 4, 4, WW_GOLD);
+    cv_rect(8, 13, 4, 4, WW_GOLD);
+    cv_rect(13, 13, 4, 4, WW_YELLOW);
+    cv_text(22, 5, &AF_S, "PACK", WW_CYAN);
+    cv_text(56, 5, &AF_S, ww_packs[ww_pack].name, WW_WHITE);
+    cv_blit(4, 8);
 
-    cv_begin(240, 28, T_BG);
-    cv_text(8, 3, &AF_M, "WILLWARE", T_TEXT);
-    if (ww_chord_on)
-        cv_text(140, 4, &AF_S, "CHRD", WW_YELLOW);
-    if (ww_arp_on)
-        cv_text(178, 4, &AF_S, "ARP", WW_PURPLE);
-    if (song.playing) {
-        cv_rect(206, 6, 8, 16, T_ACCENT);
-        cv_rect(218, 6, 8, 16, T_ACCENT);
-    } else {
-        cv_line_t(206, 4, 206, 24, T_ACCENT, 3);
-        cv_line_t(206, 4, 223, 14, T_ACCENT, 3);
-        cv_line_t(206, 24, 223, 14, T_ACCENT, 3);
-    }
-    cv_blit(0, 0);
-
-    /* pack + lead chips: colourful, with a little icon each */
-    cv_begin(108, 34, T_BG);
-    cv_rrect(0, 0, 108, 34, 8, WW_NEBULA, T_BG);
-    cv_frame(1, 1, 106, 32, WW_CYAN);
-    cv_rect(9, 9, 5, 5, WW_YELLOW);                /* a little "pack" of squares */
-    cv_rect(16, 9, 5, 5, WW_GOLD);
-    cv_rect(9, 16, 5, 5, WW_GOLD);
-    cv_rect(16, 16, 5, 5, WW_YELLOW);
-    cv_text(28, 4, &AF_S, "PACK", WW_CYAN);
-    cv_text(28, 16, &AF_S, ww_packs[ww_pack].name, WW_WHITE);
-    cv_blit(8, 148);
-    cv_begin(108, 34, T_BG);
-    cv_rrect(0, 0, 108, 34, 8, WW_NEBULA, T_BG);
-    cv_frame(1, 1, 106, 32, WW_ORANGE);
-    ww_disc(14, 13, 3, WW_GOLD);                   /* a little music note */
-    cv_rect(16, 5, 2, 9, WW_GOLD);
-    cv_text(28, 4, &AF_S, "LEAD", WW_ORANGE);
-    {
-        const engine_t *le = ENGINES[eng_idx(trk[WW_LEAD_TRK].eng_req)];
-        const char *ln = le->npresets ? le->presets[trk[WW_LEAD_TRK].preset % le->npresets].name : "---";
-        if (ww_pack == 3)
-            ln = "E GUITAR";                    /* the rock lead, as the child hears it */
-        else if (ww_pack == 2 && trk[WW_LEAD_TRK].eng_req == ENGI_PHYS &&
-                 trk[WW_LEAD_TRK].preset == 2)
-            ln = "GUITAR";                      /* modeled nylon, not the synth pluck */
-        cv_text(28, 16, &AF_S, ln, WW_WHITE);
-    }
-    cv_blit(124, 148);
-
-    ww_draw_knobs(0);
+    cv_begin(116, 26, T_BG);
+    cv_rrect(0, 0, 116, 26, 7, WW_NEBULA, T_BG);
+    cv_frame(1, 1, 114, 24, WW_ORANGE);
+    ww_disc(13, 15, 4, WW_GOLD);
+    cv_rect(15, 5, 2, 11, WW_GOLD);
+    cv_text(22, 5, &AF_S, "LEAD", WW_ORANGE);
+    cv_text(56, 5, &AF_S, ln, WW_WHITE);
+    cv_blit(120, 8);
 }
 
 /* triangle wave in -amp..+amp over period ms */
@@ -1073,54 +945,57 @@ static int32_t ww_wave(uint32_t t, uint32_t period, int32_t amp)
     return (v * 2 - half) * amp / half;
 }
 
-/* PLUCK: a guitar, strings waving, notes floating up while you play.
- * Canvas 200x118 at (20,26). */
-
+/* PLUCK: a guitar, strings waving, notes floating up while you play. */
 static void ww_draw_guitar(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
     int32_t i, y;
-    int32_t amp = keys ? 3 : (playing ? 1 : 0);
-    int32_t cx = 100 + sway;
-    cv_begin(200, 118, T_BG);
-    cv_rect(0, 86, 200, 32, WW_STAGE);                 /* soft stage glow */
-    ww_disc(cx, 90 + bob, 50, WW_WOOD_DK);             /* body: dark rim */
-    ww_disc(cx, 54 + bob, 38, WW_WOOD_DK);
-    ww_disc(cx, 90 + bob, 47, WW_WOOD);                /* body: wood */
-    ww_disc(cx, 54 + bob, 35, WW_WOOD);
-    ww_disc(cx - 30, 70 + bob, 22, WW_WOOD);           /* waist fill */
-    ww_disc(cx + 30, 70 + bob, 22, WW_WOOD);
-    ww_disc(cx, 76 + bob, 16, WW_GOLD);                /* sound hole */
-    ww_disc(cx, 76 + bob, 12, WW_HOLE);
-    cv_rect(cx - 16, 105 + bob, 32, 6, WW_WOOD_DK);    /* bridge */
-    cv_rect(cx - 8, 0, 16, 34 + bob, WW_CREAM);        /* neck */
-    cv_rect(cx - 8, 20 + bob, 16, 2, WW_FRET);
-    cv_rect(cx - 8, 28 + bob, 16, 2, WW_FRET);
-    cv_rrect(cx - 13, 0, 26, 14, 6, WW_WOOD_DK, T_BG); /* headstock */
-    ww_disc(cx - 16, 5, 3, WW_CREAM);                  /* pegs */
-    ww_disc(cx + 16, 5, 3, WW_CREAM);
-    for (i = 0; i < 4; i++) {                          /* waving strings */
-        int32_t sx = cx - 6 + i * 4;
-        for (y = 12; y < 108; y += 3) {
-            int32_t off = ww_wave(t + (uint32_t)(y * 3) + (uint32_t)(i * 37), 16u, amp);
-            cv_rect(sx + off, y + bob, 1, 3, WW_STRING);
+    int32_t amp = keys ? 4 : (playing ? 1 : 0);
+    int32_t cx = 120 + sway;
+    cv_begin(240, 194, T_BG);
+    cv_rect(0, 158, 240, 36, WW_STAGE);                 /* stage */
+    ww_disc(cx, 176, 78, ww_mix565(WW_STAGE, WW_GOLD, 24u));
+    ww_disc(cx, 134 + bob, 64, WW_WOOD_DK);             /* body: dark rim */
+    ww_disc(cx, 82 + bob, 48, WW_WOOD_DK);
+    ww_disc(cx - 38, 106 + bob, 28, WW_WOOD_DK);
+    ww_disc(cx + 38, 106 + bob, 28, WW_WOOD_DK);
+    ww_disc(cx, 134 + bob, 60, WW_WOOD);                /* body: wood */
+    ww_disc(cx, 82 + bob, 44, WW_WOOD);
+    ww_disc(cx - 38, 106 + bob, 25, WW_WOOD);           /* waist fill */
+    ww_disc(cx + 38, 106 + bob, 25, WW_WOOD);
+    ww_disc(cx, 114 + bob, 25, WW_GOLD);                /* sound hole */
+    ww_disc(cx, 114 + bob, 19, WW_HOLE);
+    cv_rect(cx - 26, 152 + bob, 52, 8, WW_WOOD_DK);     /* bridge */
+    cv_rect(cx - 12, 8, 24, 78, WW_CREAM);              /* neck */
+    cv_rect(cx - 12, 28, 24, 2, WW_FRET);
+    cv_rect(cx - 12, 44, 24, 2, WW_FRET);
+    cv_rect(cx - 12, 58, 24, 2, WW_FRET);
+    cv_rect(cx - 12, 70, 24, 2, WW_FRET);
+    cv_rrect(cx - 18, 0, 36, 22, 8, WW_WOOD_DK, T_BG);  /* headstock */
+    ww_disc(cx - 22, 8, 4, WW_CREAM);                   /* pegs */
+    ww_disc(cx + 22, 8, 4, WW_CREAM);
+    for (i = 0; i < 5; i++) {                           /* waving strings */
+        int32_t sx = cx - 10 + i * 5;
+        for (y = 20; y < 162; y += 4) {
+            int32_t off = ww_wave(t + (uint32_t)(y * 3) + (uint32_t)(i * 37), 18u, amp);
+            cv_rect(sx + off, y + bob, 1, 4, WW_STRING);
         }
     }
-    if (playing) {                                     /* strum sparks */
-        ww_disc(cx - 40, 96 + bob, 4, WW_GOLD);
-        ww_disc(cx + 44, 96 + bob, 3, WW_YELLOW);
+    if (playing) {                                      /* strum sparks */
+        ww_disc(cx - 52, 140 + bob, 5, WW_GOLD);
+        ww_disc(cx + 56, 140 + bob, 4, WW_YELLOW);
     }
-    if (keys) {                                        /* floating notes */
-        for (i = 0; i < 3; i++) {
-            uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 16u;
-            int32_t ny = 44 - (int32_t)q * 4;
-            int32_t nx = 150 + i * 12;
-            if (ny > 2) {
-                ww_disc(nx + 3, ny + 2, 4, WW_GOLD);
-                cv_rect(nx + 6, ny - 11, 2, 13, WW_ORANGE);
+    if (keys) {                                         /* floating notes */
+        for (i = 0; i < 4; i++) {
+            uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 18u;
+            int32_t ny = 96 - (int32_t)q * 5;
+            int32_t nx = 194 + i * 11;
+            if (ny > 8) {
+                ww_disc(nx + 4, ny + 3, 5, WW_GOLD);
+                cv_rect(nx + 8, ny - 14, 2, 17, WW_ORANGE);
             }
         }
     }
-    cv_blit(20, 26);
+    cv_blit(0, 0);
 }
 
 static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
@@ -1128,180 +1003,565 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
     int32_t i;
     int32_t sq = ww_react_sq, face = ww_react_face;
     uint32_t ph = t / 90u;
-    int32_t uc = 100 + sway, uy = 46 + bob;
-    static const uint8_t SX[12] = { 10, 45, 78, 120, 150, 184, 30, 95, 165, 60, 135, 200 };
-    static const uint8_t SY[12] = { 8, 60, 24, 96, 14, 70, 96, 40, 108, 20, 84, 50 };
-    cv_begin(200, 118, T_BG);
-    ww_disc(158, 26, 30, WW_NEBULA);                   /* faint nebula */
-    for (i = 0; i < 12; i++) {                         /* coloured stars */
-        int32_t sx = (int32_t)((SX[i] + ph * 3u) % 200u);
+    int32_t uc = 120 + sway, uy = 88 + bob;
+    cv_begin(240, 194, T_BG);
+    ww_disc(190, 48, 48, WW_NEBULA);                   /* faint nebula */
+    ww_disc(190, 48, 30, ww_mix565(WW_NEBULA, WW_PURPLE, 50u));
+    for (i = 0; i < 22; i++) {                         /* stars */
+        int32_t sx = (int32_t)(((uint32_t)i * 47u + (uint32_t)(i * i) * 11u + ph * 3u) % 240u);
+        int32_t sy = 6 + (int32_t)(((uint32_t)i * 31u + (uint32_t)(i * i) * 5u) % 150u);
         uint16_t c = (i % 5 == 0) ? WW_YELLOW : (i % 3 == 0) ? WW_CYAN : WW_WHITE;
-        ww_disc(sx, SY[i], (i % 4) ? 1 : 2, c);
+        ww_disc(sx, sy, (i % 4) ? 1 : 2, c);
     }
+    cv_rect(0, 176, 240, 18, WW_STAGE);                /* ground */
+    ww_disc(36, 190, 40, WW_STAGE);
+    ww_disc(204, 192, 52, WW_STAGE);
     if (keys) {                                        /* beam: wide cone + core */
-        for (i = 0; i < 34; i++) {
-            int32_t w = 8 + i * 2;
-            cv_rect(uc - w, uy + 28 + i * 2, w * 2, 2, WW_BEAM);
-            if (i < 22)
-                cv_rect(uc - w / 2, uy + 28 + i * 2, w, 2, WW_CYAN);
+        for (i = 0; i < 44; i++) {
+            int32_t y = uy + 36 + i * 3;
+            int32_t w = 12 + i * 3;
+            if (y >= 194)
+                break;
+            cv_rect(uc - w, y, w * 2, 3, WW_BEAM);
+            if (i < 30)
+                cv_rect(uc - w / 2, y, w, 3, WW_CYAN);
         }
     }
     {
-        int32_t sw = 148 - sq, sh = 32 + sq, sy = uy + 2 - sq / 2;
-        cv_rrect(uc - sw / 2, sy, sw, sh, 16, WW_METAL, T_BG);     /* saucer: squash/stretch */
-        cv_rrect(uc - 60, sy + 22, 120, 10, 5, WW_METAL_DK, T_BG);
+        int32_t sw = 188 - sq, sh = 44 + sq, sy = uy + 2 - sq / 2;
+        cv_rrect(uc - sw / 2, sy, sw, sh, 22, WW_METAL, T_BG);
+        cv_rrect(uc - 78, sy + 30, 156, 14, 7, WW_METAL_DK, T_BG);
     }
-    ww_disc(uc, uy - 4, 26 + face * 2 / 255, WW_DOME);          /* dome */
-    ww_disc(uc - 8, uy - 12, 9, WW_DOME_LT);
+    ww_disc(uc, uy - 6, 36 + face * 3 / 255, WW_DOME);         /* dome */
+    ww_disc(uc - 10, uy - 18, 12, WW_DOME_LT);
     {
-        int32_t ew = 6 + face * 3 / 255;
-        ww_disc(uc - 10, uy, ew, WW_DARK);                         /* alien eyes */
-        ww_disc(uc + 10, uy, ew, WW_DARK);
-        ww_disc(uc - 8, uy - 2, 2, WW_WHITE);
-        ww_disc(uc + 12, uy - 2, 2, WW_WHITE);
+        int32_t ew = 9 + face * 4 / 255;
+        ww_disc(uc - 15, uy, ew, WW_DARK);                     /* alien eyes */
+        ww_disc(uc + 15, uy, ew, WW_DARK);
+        ww_disc(uc - 12, uy - 3, 3, WW_WHITE);
+        ww_disc(uc + 18, uy - 3, 3, WW_WHITE);
         if (face)
-            cv_rect(uc - 7, uy + 7, 14, 2 + face * 7 / 255, WW_DARK);   /* open mouth */
+            cv_rect(uc - 10, uy + 10, 20, 3 + face * 10 / 255, WW_DARK);
     }
-    cv_rect(uc - 1, uy - 30 - face * 5 / 255, 3, 14, WW_METAL); /* antenna */
-    ww_disc(uc, uy - 32 - face * 5 / 255, 5, WW_RED);
-    for (i = 0; i < 7; i++) {                          /* rim lights */
+    cv_rect(uc - 2, uy - 46 - face * 8 / 255, 4, 18, WW_METAL);
+    ww_disc(uc, uy - 48 - face * 8 / 255, 7, WW_RED);
+    for (i = 0; i < 9; i++) {                          /* rim lights */
         uint16_t c = ((ph + (uint32_t)i) % 3u == 0u) ?
                      (i % 3 == 0 ? WW_RED : i % 3 == 1 ? WW_YELLOW : WW_GREEN) : WW_METAL_DK;
-        ww_disc(uc - 60 + i * 20, uy + 27, 4, c);
+        ww_disc(uc - 76 + i * 19, uy + 38, 5, c);
     }
     if (keys) {                                        /* notes riding the beam */
-        for (i = 0; i < 3; i++) {
-            uint32_t q = ((t / 60u) + (uint32_t)i * 6u) % 14u;
-            int32_t ny = 108 - (int32_t)q * 5;
-            int32_t nx = uc - 20 + i * 18;
-            if (ny > uy + 30) {
-                ww_disc(nx + 3, ny + 2, 3, WW_GOLD);
-                cv_rect(nx + 5, ny - 9, 2, 11, WW_ORANGE);
+        for (i = 0; i < 4; i++) {
+            uint32_t q = ((t / 60u) + (uint32_t)i * 6u) % 20u;
+            int32_t ny = 184 - (int32_t)q * 6;
+            int32_t nx = uc - 34 + i * 22;
+            if (ny > uy + 42) {
+                ww_disc(nx + 4, ny + 3, 4, WW_GOLD);
+                cv_rect(nx + 7, ny - 11, 2, 14, WW_ORANGE);
             }
         }
     }
     (void)playing;
-    cv_blit(20, 26);
+    cv_blit(0, 0);
 }
 
-/* SINE KEY: an upright piano lights its keys to the beat, a cat keeps time on top */
-static void ww_draw_piano(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
+/* HOUSE: a cat by the window. A warm room at dusk, a lamp, a record player and a
+ * city outside. The cat watches the town; notes light its windows, flick the
+ * cat's ears and send a bright ring and sparkles across the room. */
+static void ww_draw_cat(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
-    static const uint8_t BK[9] = { 6, 15, 33, 42, 51, 69, 78, 96, 105 };
-    int32_t i, px = 92 + sway;
-    uint32_t ph = t / 120u;
-    int32_t catx = px + 30, caty = 12 + bob - (keys ? 4 : 0);
-    cv_begin(200, 118, T_BG);
-    cv_rect(0, 86, 200, 32, WW_STAGE);                    /* stage glow */
-    cv_rect(px - 62, 104, 124, 5, WW_WOOD_DK);            /* shadow */
-    cv_rrect(px - 60, 26 + bob, 120, 80, 8, WW_WOOD_DK, T_BG);
-    cv_rrect(px - 54, 32 + bob, 108, 64, 6, WW_WOOD, T_BG);
-    cv_rect(px - 52, 30 + bob, 104, 3, WW_CREAM);         /* top edge */
-    cv_rect(px - 24, 38 + bob, 48, 20, WW_CREAM);         /* music sheet */
-    for (i = 0; i < 3; i++)
-        cv_rect(px - 20, 43 + i * 5 + bob, 40, 1, WW_FRET);
-    cv_rect(px - 56, 84 + bob, 112, 16, WW_CREAM);        /* keyboard */
-    for (i = 0; i <= 12; i++)
-        cv_rect(px - 56 + i * 9, 84 + bob, 1, 16, WW_FRET);
-    for (i = 0; i < 9; i++)
-        cv_rect(px - 56 + BK[i], 84 + bob, 5, 9, WW_DARK);
-    if (playing || keys) {                                /* keys light to the beat */
-        int32_t base = (int32_t)(ph % 3u) * 2;
-        for (i = 0; i < 3; i++) {
-            int32_t ki = (base + i * 4) % 12;
-            cv_rect(px - 56 + ki * 9 + 1, 84 + bob, 8, 16, WW_GOLD);
-            if (keys)
-                cv_rect(px - 56 + ki * 9 + 1, 86 + bob, 8, 3, WW_YELLOW);
+    static uint8_t prev_keys;
+    static uint32_t burst_t0;
+    uint16_t bg = WW_RGB(24, 20, 48);
+    uint16_t bg2 = WW_RGB(36, 28, 64);
+    uint16_t sky_top = WW_RGB(18, 22, 54);
+    uint16_t sky_low = WW_RGB(58, 42, 88);
+    uint16_t city = WW_RGB(30, 28, 62);
+    uint16_t window = WW_RGB(255, 214, 140);
+    uint16_t moon = WW_RGB(255, 238, 198);
+    uint16_t cat = WW_RGB(255, 154, 78);
+    uint16_t cat_dk = WW_RGB(190, 96, 44);
+    uint16_t curtain = WW_RGB(198, 96, 132);
+    uint16_t accent = WW_CYAN, accent2 = WW_PINK;
+    int32_t i, y;
+    int32_t cy = bob + (keys ? -2 : 0);
+    int32_t burst = 0, be = 0;
+    uint32_t since;
+
+    if (keys && !prev_keys)
+        burst_t0 = t;
+    prev_keys = keys;
+    since = t - burst_t0;
+    if (since < 450u) {
+        be = (int32_t)since;
+        burst = 450 - be;
+    }
+
+    cv_begin(240, 194, bg);
+    cv_rect(0, 160, 240, 34, bg2);                 /* floor */
+
+    /* window frame and the dusk sky inside it */
+    cv_rrect(92, 12, 144, 132, 8, WW_WOOD_DK, bg);
+    for (y = 18; y < 138; y++) {
+        uint16_t c = ww_mix565(sky_top, sky_low, (uint32_t)(y - 18) * 256u / 120u);
+        cv_rect(100, y, 128, 1, c);
+    }
+    for (i = 0; i < 16; i++) {                     /* stars in the window */
+        int32_t sx = 110 + (int32_t)((uint32_t)i * 37u % 108u);
+        int32_t sy = 24 + (int32_t)((uint32_t)i * 29u % 62u);
+        if (((t / 160u + (uint32_t)i * 5u) % 9u) == 0u)
+            continue;
+        cv_rect(sx, sy, 2, 2, (i % 4) == 0 ? window : moon);
+    }
+    {
+        int32_t mx = 198, my = 40;
+        uint16_t sky_m = ww_mix565(sky_top, sky_low, (uint32_t)(my - 18) * 256u / 120u);
+        ww_disc(mx, my, 16, ww_mix565(sky_top, moon, 18u));
+        ww_disc(mx, my, 12, ww_mix565(sky_top, moon, 36u));
+        ww_disc(mx, my, 9, moon);
+        ww_disc(mx + 4, my - 2, 8, sky_m);
+    }
+    for (i = 0; i < 8; i++) {                      /* town skyline */
+        int32_t bw = 10 + (int32_t)((uint32_t)i * 37u % 6u);
+        int32_t bx = 108 + i * 14;
+        int32_t bh = 20 + (int32_t)((uint32_t)i * 17u % 30u);
+        int32_t wy, wx;
+        if (bx + bw > 220)
+            continue;
+        cv_rect(bx, 138 - bh, bw, bh, city);
+        for (wy = 138 - bh + 4; wy < 134; wy += 6)
+            for (wx = bx + 2; wx < bx + bw - 2; wx += 5)
+                if (((wx * 7 + wy * 3 + i * 5) % 5) == 0) {
+                    uint16_t wc = ((t / 800u + (uint32_t)(wx + wy)) % 7u == 0u) ?
+                                  ww_mix565(city, window, 90u) : window;
+                    if (burst && ((wx + wy + i) % 9) == 0)
+                        wc = (i & 1) ? accent : accent2;
+                    cv_rect(wx, wy, 2, 2, wc);
+                }
+    }
+    cv_rect(163, 18, 3, 120, WW_WOOD_DK);          /* window mullions */
+    cv_rect(100, 76, 128, 3, WW_WOOD_DK);
+    cv_rect(100, 18, 128, 2, WW_WOOD);
+
+    /* curtains and sill */
+    cv_rect(92, 14, 16, 128, curtain);
+    cv_rect(220, 14, 16, 128, curtain);
+    for (i = 0; i < 3; i++) {
+        cv_rect(96 + i * 4, 14, 2, 128, ww_dim565(curtain, 70u));
+        cv_rect(224 + i * 4, 14, 2, 128, ww_dim565(curtain, 70u));
+    }
+    cv_rect(86, 10, 156, 3, WW_WOOD_DK);           /* curtain rod */
+    ww_disc(86, 11, 4, WW_GOLD);
+    ww_disc(236, 11, 4, WW_GOLD);
+    cv_rect(84, 138, 156, 8, WW_WOOD_DK);          /* sill */
+    cv_rect(84, 138, 156, 2, WW_WOOD);
+
+    /* plant on the sill */
+    cv_rrect(110, 128, 16, 10, 2, WW_ORANGE, WW_WOOD_DK);
+    for (i = 0; i < 5; i++) {
+        int32_t lx = 112 + i * 3;
+        int32_t ly = 116 + (i & 1) * 4 + (int32_t)ww_wave(t + (uint32_t)i * 90u, 700u, 1);
+        cv_line_t(118, 128, lx, ly, WW_GREEN, 2);
+        ww_disc(lx, ly, 2, WW_GREEN);
+    }
+
+    /* hanging lamp and its warm cone */
+    {
+        int32_t lx = 42 + sway;
+        cv_line_t(42, 0, lx, 30, WW_WOOD_DK, 2);
+        for (i = 0; i < 14; i++) {                 /* shade */
+            int32_t w = 8 + i * 24 / 14;
+            cv_rect(lx - w / 2, 30 + i, w, 1, i < 4 ? WW_YELLOW : WW_GOLD);
+        }
+        for (y = 44; y < 160; y++) {               /* light cone */
+            int32_t w = 14 + (y - 44) * 80 / 116;
+            uint16_t c = ww_mix565(bg, window, 22u + (playing ? 6u : 0u) + (burst ? 18u : 0u));
+            cv_rect(lx - w / 2, y, w, 1, c);
+        }
+        for (i = 0; i < 12; i++) {                 /* dust motes */
+            int32_t q = (int32_t)((t / 160u + (uint32_t)i * 3u) % 9u);
+            int32_t my = 60 + (int32_t)((uint32_t)i * 23u % 88u);
+            int32_t mw = 14 + (my - 44) * 80 / 116;
+            int32_t mx = lx - mw / 2 + 4 + (int32_t)((uint32_t)i * 19u % (uint32_t)(mw - 8));
+            if (q < 7)
+                ww_disc(mx, my, 1 + (i & 1), ww_mix565(window, bg, 80u));
         }
     }
-    ww_disc(catx, caty + 17, 14, WW_ORANGE);              /* cat body */
-    ww_disc(catx - 4, caty + 21, 6, WW_CREAM);            /* belly */
-    cv_rect(catx - 8, caty + 27, 5, 4, WW_CREAM);         /* paws */
-    cv_rect(catx + 3, caty + 27, 5, 4, WW_CREAM);
-    ww_disc(catx, caty, 12, WW_ORANGE);                   /* head */
-    cv_rect(catx - 12, caty - 9, 5, 10, WW_ORANGE);       /* ears */
-    cv_rect(catx + 7, caty - 9, 5, 10, WW_ORANGE);
-    cv_rect(catx - 11, caty - 9, 2, 4, WW_PINK);
-    cv_rect(catx + 8, caty - 9, 2, 4, WW_PINK);
-    if (keys || ((t / 500u) % 7u == 0u)) {                /* wide eyes when playing, else blink */
-        ww_disc(catx - 4, caty, 2, WW_DARK);
-        ww_disc(catx + 4, caty, 2, WW_DARK);
-    } else {
-        cv_rect(catx - 7, caty, 6, 1, WW_DARK);
-        cv_rect(catx + 2, caty, 6, 1, WW_DARK);
+
+    /* small table and record player on the left */
+    cv_rect(8, 166, 4, 16, WW_WOOD_DK);
+    cv_rect(88, 166, 4, 16, WW_WOOD_DK);
+    cv_rect(4, 158, 92, 8, WW_WOOD_DK);
+    cv_rect(4, 158, 92, 2, WW_WOOD);
+    cv_rrect(16, 140, 72, 18, 5, WW_WOOD_DK, bg2);
+    cv_rrect(20, 138, 64, 12, 4, WW_WOOD, WW_WOOD_DK);
+    ww_disc(50, 144, 12, WW_DARK);
+    ww_disc(50, 144, 9, WW_RGB(40, 40, 56));
+    ww_disc(50, 144, 4, WW_GOLD);
+    cv_line_t(76, 138, 60, 146, WW_METAL_DK, 2);
+    if (playing) {
+        int32_t s = (int32_t)((t / 90u) & 15u);
+        int32_t rx = 50 + WW_C16[s] * 7 / 256;
+        int32_t ry = 144 + WW_S16[s] * 7 / 256;
+        ww_disc(rx, ry, 2, WW_YELLOW);
     }
-    ww_disc(catx, caty + 4, 1, WW_PINK);                  /* nose */
-    cv_rect(catx - 15, caty + 2, 5, 1, WW_CREAM);         /* whiskers */
-    cv_rect(catx + 10, caty + 2, 5, 1, WW_CREAM);
-    for (i = 0; i < 6; i++) {                              /* waving tail */
-        int32_t tx = catx + 14 + i * 4;
-        int32_t ty = caty + 20 + ww_wave(t + (uint32_t)i * 40u, 90u, 6);
-        ww_disc(tx, ty, 3, WW_ORANGE);
-    }
-    if (keys) {                                            /* floating notes */
-        for (i = 0; i < 3; i++) {
-            uint32_t q = ((t / 55u) + (uint32_t)i * 5u) % 16u;
-            int32_t ny = 50 - (int32_t)q * 4;
-            int32_t nx = 150 + i * 12;
-            if (ny > 2) {
-                ww_disc(nx + 3, ny + 2, 4, WW_GOLD);
-                cv_rect(nx + 6, ny - 11, 2, 13, WW_ORANGE);
+
+    /* cat, seen from behind, sitting on the sill */
+    {
+        int32_t ear_lift = (keys || burst) ? 3 : 0;
+        int32_t active = (keys || burst) ? 1 : 0;
+        /* tail: one smooth tapered curve rooted behind the body; a travelling wave swishes the tip */
+        {
+            int32_t n = 24;
+            for (i = 0; i < n; i++) {
+                int32_t u = i * 100 / (n - 1), v = 100 - u;
+                int32_t px = (v * v * v * 166 + 3 * v * v * u * 196 +
+                              3 * v * u * u * 198 + u * u * u * 176) / 1000000;
+                int32_t py = (v * v * v * (124 + cy) + 3 * v * v * u * (126 + cy) +
+                              3 * v * u * u * (160 + cy) + u * u * u * (172 + cy)) / 1000000;
+                int32_t wave = ww_wave(t + (uint32_t)u * 3u, 1200u, 100);
+                int32_t amp = active ? 8 : 4;
+                px += wave * amp * u * u / 1000000;
+                py -= (active ? 7 : 2) * u * u / 10000;
+                ww_disc(px, py, 6 - i * 3 / (n - 1), i >= n - 4 ? cat_dk : cat);
             }
         }
+        for (i = 0; i < 14; i++) {                 /* ears */
+            int32_t w = 12 - i * 10 / 14;
+            int32_t yy = 82 - i - ear_lift + cy;
+            cv_rect(144 - w / 2 + i / 4, yy, w, 1, cat);
+            cv_rect(164 - w / 2 - i / 4, yy, w, 1, cat);
+        }
+        ww_disc(154, 116 + cy, 22, cat);           /* body */
+        ww_disc(154, 88 + cy, 17, cat);            /* head */
+        ww_disc(142, 136 + cy, 4, cat);            /* paws */
+        ww_disc(166, 136 + cy, 4, cat);
     }
-    cv_blit(20, 26);
+
+    /* a note: bright ring, sparkles and a few flying notes */
+    if (burst) {
+        uint32_t q = (uint32_t)be * 255u / 450u;
+        int32_t rr = 20 + be * 22 / 450;
+        ww_ring(154, 104, rr, 64, ww_mix565(accent, bg, q), 2);
+        for (i = 0; i < 7; i++) {
+            int32_t an = i * 11 + be / 18;
+            int32_t sx = 154 + (int32_t)ww_wave((uint32_t)an * 200u, 1000u, 26);
+            int32_t sy = 104 - be * 24 / 450 - (i & 1) * 6;
+            ww_disc(sx, sy, 3, (i & 1) ? accent2 : WW_YELLOW);
+        }
+        for (i = 0; i < 3; i++) {                  /* notes rising from the window */
+            int32_t ny = 100 - be * 20 / 450 - i * 10;
+            int32_t nx = 186 + i * 8;
+            ww_disc(nx + 3, ny + 2, 3, WW_GOLD);
+            cv_rect(nx + 5, ny - 8, 2, 11, WW_ORANGE);
+        }
+    } else if (keys) {
+        for (i = 0; i < 4; i++)
+            ww_disc(170 + i * 7, 84 - i * 4, 2, (i & 1) ? accent2 : WW_YELLOW);
+    }
+    cv_blit(0, 0);
 }
 
-/* ACID: a bulldozer digs to the beat, tracks turning, blade lifting on key presses */
+/* ROCK: a dusk construction site. A friendly bulldozer pushes a dirt mound while a
+ * little bird watches. ZING brightens the lamp, FIZZ adds exhaust, ECHO leaves
+ * dust trails and SPACE opens the sky. A key press flashes a cyan ring and sends
+ * dirt flying; the beacon and cab face react. */
 static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
-    int32_t i, tx = 96 + sway;
-    int32_t base = 84 + bob - (keys ? 4 : 0);
-    int32_t lift = keys ? 10 : 0;
-    int32_t bx = tx + 50, by = base - 44 - lift;
-    uint32_t scroll = t / (keys ? 40u : (playing ? 60u : 90u));
-    cv_begin(200, 118, T_BG);
-    cv_rect(0, 100, 200, 18, WW_STAGE);                    /* ground */
-    for (i = 0; i < 6; i++)
-        cv_rect(6 + i * 34, 101, 22, 2, WW_METAL_DK);      /* road dashes */
-    if (playing || keys) {                                 /* dust behind the tracks */
-        for (i = 0; i < 3; i++) {
-            uint32_t q = (t / 70u + (uint32_t)i * 4u) % 12u;
-            int32_t sx = tx - 62 - (int32_t)q * 4;
-            int32_t sy = base + 2 - (int32_t)q * 2;
-            ww_disc(sx, sy, 6 - (int32_t)q / 3, WW_METAL_DK);
+    static uint8_t prev_keys;
+    static uint32_t burst_t0;
+    uint16_t sky_top = WW_RGB(14, 16, 40);
+    uint16_t sky_mid = WW_RGB(44, 32, 78);
+    uint16_t sky_low = WW_RGB(94, 52, 72);
+    uint16_t city = WW_RGB(28, 24, 56);
+    uint16_t window = WW_RGB(255, 214, 140);
+    uint16_t moon = WW_RGB(255, 238, 198);
+    uint16_t earth_dk = WW_RGB(48, 32, 26);
+    uint16_t earth = WW_RGB(98, 62, 36);
+    uint16_t earth_lt = WW_RGB(146, 96, 54);
+    uint16_t track = WW_RGB(24, 26, 34);
+    uint16_t steel = WW_RGB(150, 164, 186);
+    uint16_t steel_dk = WW_RGB(80, 92, 116);
+    uint16_t gold = WW_GOLD, yellow = WW_YELLOW;
+    uint16_t accent = WW_CYAN, accent2 = WW_PINK;
+    const ww_macro_t *mm = ww_lead_macros();
+    int32_t mv[4], k, i, y;
+    int32_t zing, fizz, echo, space;
+    int32_t tx = 108 + sway;
+    int32_t base = 146 + bob;                   /* top of the tracks */
+    int32_t bx = tx + 78, by = base - 60 - (keys ? 6 : 0);
+    int32_t scroll = (int32_t)(t / (keys ? 38u : (playing ? 55u : 88u)));
+    uint32_t since, be = 0;
+    int32_t burst = 0, hop = 0;
+    uint16_t sky_m = ww_mix565(sky_top, sky_mid, 100u);
+    uint16_t crane = ww_mix565(city, steel_dk, 90u);
+
+    for (k = 0; k < 4; k++) {
+        int32_t span = (int32_t)mm[k].hi - (int32_t)mm[k].lo;
+        int32_t v = trk[WW_LEAD_TRK].p[mm[k].param];
+        mv[k] = span > 0 ? ((v - mm[k].lo) * 255) / span : 128;
+        if (mv[k] < 0) mv[k] = 0;
+        if (mv[k] > 255) mv[k] = 255;
+    }
+    zing = mv[0]; fizz = mv[1]; echo = mv[2]; space = mv[3];
+
+    if (keys && !prev_keys)
+        burst_t0 = t;
+    prev_keys = keys;
+    since = t - burst_t0;
+    if (since < 450u) {
+        be = since;
+        burst = (int32_t)(450u - since);
+        if (be < 225u)
+            hop = (int32_t)be * 8 / 225;
+        else
+            hop = (int32_t)(450u - be) * 8 / 225;
+    }
+
+    cv_begin(240, 194, sky_top);
+
+    /* dusk sky: a cheap row gradient from deep indigo to warm horizon */
+    for (y = 0; y < 142; y++) {
+        uint16_t c = y < 78 ? ww_mix565(sky_top, sky_mid, (uint32_t)y * 256u / 78u)
+                            : ww_mix565(sky_mid, sky_low, (uint32_t)(y - 78) * 256u / 64u);
+        cv_rect(0, y, 240, 1, c);
+    }
+
+    /* stars, more of them when SPACE is open */
+    for (i = 0; i < 12 + space * 18 / 255; i++) {
+        int32_t sx = 6 + (int32_t)(((uint32_t)i * 53u + (uint32_t)(i * i) * 7u) % 228u);
+        int32_t sy = 6 + (int32_t)(((uint32_t)i * 29u + (uint32_t)(i * i) * 3u) % 70u);
+        int32_t tw = (int32_t)((t / 140u + (uint32_t)i * 5u) % 11u);
+        uint16_t c = tw == 0 ? ww_mix565(sky_top, moon, 60u) : tw < 3 ? ww_mix565(sky_top, moon, 120u) : moon;
+        if (tw == 0)
+            continue;
+        if ((i % 5) == 0) {
+            cv_rect(sx - 1, sy, 3, 1, c);
+            cv_rect(sx, sy - 1, 1, 3, c);
+        } else
+            cv_rect(sx, sy, 1, 1, c);
+    }
+
+    /* crescent moon with a soft two-step halo */
+    {
+        int32_t mx = 38, my = 28;
+        ww_disc(mx, my, 22, ww_mix565(sky_top, moon, 18u));
+        ww_disc(mx, my, 17, ww_mix565(sky_top, moon, 34u));
+        ww_disc(mx, my, 12, moon);
+        ww_disc(mx + 5, my - 3, 10, ww_mix565(sky_top, sky_mid, (uint32_t)my * 256u / 78u));
+    }
+
+    /* distant town and a crane silhouette on the horizon */
+    for (i = 0; i < 10; i++) {
+        int32_t bw = 12 + (int32_t)((uint32_t)i * 37u % 8u);
+        int32_t bx2 = 6 + i * 19 + (int32_t)((uint32_t)i * 11u % 5u);
+        int32_t bh = 24 + (int32_t)((uint32_t)i * 17u % 26u);
+        int32_t wy, wx;
+        if (bx2 + bw > 236)
+            continue;
+        cv_rect(bx2, 142 - bh, bw, bh, city);
+        for (wy = 142 - bh + 4; wy < 138; wy += 6)
+            for (wx = bx2 + 3; wx < bx2 + bw - 2; wx += 6)
+                if (((wx * 7 + wy * 3 + i * 5) % 5) == 0) {
+                    uint16_t wc = ((t / 900u + (uint32_t)(wx + wy)) % 7u == 0u) ?
+                                  ww_mix565(city, window, 90u) : window;
+                    if (burst && ((wx + wy + i) % 9) == 0)
+                        wc = accent;
+                    cv_rect(wx, wy, 3, 3, wc);
+                }
+    }
+    cv_rect(206, 64, 3, 78, crane);             /* crane mast */
+    cv_rect(176, 64, 62, 3, crane);             /* jib */
+    cv_rect(184, 67, 1, 30, crane);             /* cable */
+    cv_rect(183, 96, 4, 4, window);             /* hook light */
+    cv_rect(202, 60, 10, 4, crane);             /* cab */
+    cv_rect(232, 66, 2, 2, WW_RED);             /* tip light */
+
+    /* earth: a second row gradient, then rocks and the mound */
+    for (y = 142; y < 194; y++) {
+        uint16_t c;
+        if (y < 150)
+            c = ww_mix565(earth_dk, earth, (uint32_t)(y - 142) * 200u / 8u);
+        else if (y < 180)
+            c = ww_mix565(earth, earth_dk, 70u);
+        else
+            c = ww_mix565(earth, earth_dk, 120u + (uint32_t)(y - 180) * 130u / 14u);
+        cv_rect(0, y, 240, 1, c);
+    }
+    for (i = 0; i < 20; i++) {
+        int32_t rx = 6 + (int32_t)((uint32_t)i * 61u % 228u);
+        int32_t ry = 152 + (int32_t)((uint32_t)i * 23u % 36u);
+        ww_disc(rx, ry, 1 + (i % 4), (i % 4) == 0 ? earth_lt : earth_dk);
+    }
+    for (i = 0; i < 60; i++) {                  /* mound the blade is pushing */
+        int32_t w = 10 + (i * i) / 8;
+        uint16_t c = i < 10 ? earth_lt : i < 40 ? earth : ww_mix565(earth, earth_dk, (uint32_t)(i - 40) * 12u);
+        if (w > 86) w = 86;
+        cv_rect(214 - w / 2, 122 + i, w, 1, c);
+        if (i > 5 && i < 56)
+            cv_rect(214 - w / 2, 122 + i, 4, 1, ww_mix565(earth, earth_dk, 90u));
+    }
+    ww_disc(198, 160, 4, earth_dk);
+    ww_disc(230, 154, 4, earth_lt);
+    ww_disc(212, 176, 3, earth_dk);
+    ww_disc(186, 150, 3, earth_dk);
+
+    /* ECHO: dust trails behind the machine */
+    if (echo > 20) {
+        int32_t n = 1 + echo * 2 / 255;
+        for (i = 0; i < n; i++)
+            cv_rect(tx - 96 - i * 8, base - 12 - i * 8, 18, 2, ww_mix565(earth, earth_lt, 100u));
+    }
+
+    /* dust behind the tracks */
+    if (playing || keys) {
+        int32_t n = 2 + fizz * 6 / 255;
+        for (i = 0; i < n; i++) {
+            int32_t q = (int32_t)((t / 70u + (uint32_t)i * 4u) % 13u);
+            int32_t sx = tx - 88 - q * 6;
+            int32_t sy = base + 6 - q * 3;
+            int32_t r = 8 - q / 2;
+            if (r > 0)
+                ww_disc(sx, sy, r, q < 7 ? earth : earth_dk);
         }
     }
-    cv_rrect(tx - 56, base, 112, 18, 9, WW_DARK, T_BG);          /* tracks */
-    cv_rrect(tx - 52, base + 3, 104, 12, 6, WW_METAL_DK, T_BG);
-    for (i = 0; i < 7; i++) {                              /* rolling tread blocks */
-        int32_t x = tx - 52 + (int32_t)((scroll * 6u + (uint32_t)i * 15u) % 104u);
-        cv_rect(x, base + 4, 6, 10, WW_DARK);
+
+    /* tracks, wheels and rolling treads */
+    cv_rrect(tx - 85, base + 24, 170, 6, 3, earth_dk, earth_dk);       /* ground shadow */
+    cv_rrect(tx - 85, base, 170, 26, 12, track, earth_dk);
+    cv_rrect(tx - 79, base + 4, 158, 18, 8, steel_dk, track);
+    for (i = 0; i < 4; i++) {
+        int32_t wx = tx - 62 + i * 42;
+        ww_disc(wx, base + 13, 7, track);
+        ww_disc(wx, base + 13, 4, steel_dk);
+        ww_disc(wx, base + 13, 2, steel);
     }
-    cv_rrect(tx - 46, base - 38, 92, 30, 6, WW_GOLD, T_BG);      /* body */
-    cv_rect(tx - 44, base - 36, 30, 9, WW_YELLOW);         /* hood highlight */
-    cv_rrect(tx - 14, base - 60, 40, 26, 5, WW_GOLD, T_BG);      /* cab */
-    cv_rect(tx - 8, base - 56, 26, 14, WW_CYAN);           /* window */
-    cv_rect(tx - 44, base - 20, 88, 3, WW_METAL_DK);       /* chassis line */
-    cv_rect(tx - 40, base - 58, 5, 22, WW_METAL_DK);       /* exhaust stack */
-    if (playing || keys) {                                 /* smoke */
-        for (i = 0; i < 3; i++) {
-            uint32_t q = (t / 60u + (uint32_t)i * 5u) % 10u;
-            ww_disc(tx - 38, base - 62 - (int32_t)q * 3, 4 - (int32_t)q / 4, WW_METAL);
+    for (i = 0; i < 10; i++) {
+        int32_t x = tx - 79 + (int32_t)(((uint32_t)scroll * 9u + (uint32_t)i * 16u) % 158u);
+        cv_rect(x, base + 3, 7, 3, steel_dk);
+        cv_rect(x, base + 20, 7, 3, steel_dk);
+    }
+
+    /* exhaust stack and smoke (FIZZ controls how much) */
+    cv_rect(tx - 66, base - 90, 11, 5, steel);
+    cv_rect(tx - 64, base - 86, 7, 32, steel_dk);
+    for (i = 0; i < 1 + fizz * 5 / 255 + (playing ? 2 : 0); i++) {
+        int32_t q = (int32_t)((t / 80u + (uint32_t)i * 5u) % 10u);
+        int32_t r = 6 - q / 2;
+        if (r > 0)
+            ww_disc(tx - 60 - q * 3, base - 92 - q * 6, r,
+                    q < 4 ? steel : ww_mix565(steel, sky_low, 110u));
+    }
+
+    /* body: dark silhouette rim, warm metal inside, a little hood highlight */
+    cv_rrect(tx - 76, base - 56, 126, 52, 10, track, sky_m);
+    cv_rrect(tx - 73, base - 52, 120, 46, 8, gold, track);
+    cv_rect(tx - 68, base - 49, 44, 7, yellow);
+    cv_rect(tx - 68, base - 38, 108, 3, ww_dim565(gold, 70u));
+    for (i = 0; i < 5; i++)                     /* grille slots */
+        cv_rect(tx - 60 + i * 8, base - 29, 5, 9, ww_dim565(gold, 110u));
+    cv_rect(tx + 30, base - 44, 8, 20, ww_mix565(gold, WW_ORANGE, 90u));
+
+    /* cab: dark rim, warm window, friendly face */
+    cv_rrect(tx - 32, base - 98, 64, 48, 9, track, sky_m);
+    cv_rrect(tx - 29, base - 95, 58, 42, 7, gold, track);
+    cv_rrect(tx - 22, base - 90, 42, 25, 5, window, gold);
+    {
+        int32_t ex1 = tx - 8, ex2 = tx + 6, ey = base - 78;
+        int32_t blink = !keys && ((t / 1300u) % 5u == 0u);
+        if (blink) {
+            cv_rect(ex1 - 3, ey, 6, 2, track);
+            cv_rect(ex2 - 3, ey, 6, 2, track);
+        } else {
+            int32_t er = keys ? 4 : 3;
+            ww_disc(ex1, ey, er, track);
+            ww_disc(ex2, ey, er, track);
+            cv_rect(ex1 - 1, ey - 2, 2, 2, WW_WHITE);
+            cv_rect(ex2 - 1, ey - 2, 2, 2, WW_WHITE);
+        }
+        if (keys || burst) {
+            cv_rect(tx - 3, base - 72, 6, 4, track);
+            cv_rect(tx - 2, base - 68, 4, 2, accent2);
+        } else {
+            cv_rect(tx - 4, base - 72, 8, 2, track);
+            cv_rect(tx - 6, base - 74, 2, 2, track);
+            cv_rect(tx + 4, base - 74, 2, 2, track);
         }
     }
-    cv_rect(tx + 38, by + 10, 16, 5, WW_METAL_DK);         /* blade arms */
-    cv_rect(tx + 38, by + 28, 16, 5, WW_METAL_DK);
-    cv_rrect(bx, by, 14, 46, 5, WW_METAL, T_BG);           /* blade */
-    cv_rect(bx + 2, by + 2, 10, 3, WW_WHITE);
-    cv_rect(bx + 2, by + 40, 10, 3, WW_METAL_DK);
-    cv_rect(tx + 6, base - 66, 4, 6, WW_METAL_DK);         /* beacon */
-    ww_disc(tx + 8, base - 68, 3, ((t / 250u) & 1u) ? WW_ORANGE : WW_RED);
-    if (keys) {                                            /* sparks while working */
-        for (i = 0; i < 3; i++)
-            ww_disc(tx - 34 + i * 30, base + 16, 2, WW_YELLOW);
+
+    /* beacon: amber pulse, cyan flash on a note */
+    {
+        int32_t bc_y = base - 106;
+        uint16_t bc = burst ? accent : (((t / 250u) & 1u) ? WW_ORANGE : WW_RED);
+        ww_disc(tx + 13, bc_y, 11, ww_mix565(sky_low, bc, 50u));
+        ww_disc(tx + 13, bc_y, 7, ww_mix565(sky_low, bc, 130u));
+        cv_rect(tx + 10, bc_y + 4, 6, 6, steel_dk);
+        ww_disc(tx + 13, bc_y, 5, bc);
+        ww_disc(tx + 13, bc_y, 2, WW_WHITE);
     }
-    cv_blit(20, 26);
+
+    /* headlight glow (ZING brightens it) */
+    {
+        int32_t hx = tx + 44, hy = base - 42;
+        uint16_t lamp = ww_mix565(window, WW_WHITE, (uint32_t)zing);
+        ww_disc(hx, hy, 12, ww_mix565(gold, lamp, 50u));
+        ww_disc(hx, hy, 8, ww_mix565(gold, lamp, 140u));
+        ww_disc(hx, hy, 5, lamp);
+        ww_disc(hx, hy, 2, WW_WHITE);
+    }
+
+    /* blade and arms */
+    cv_rect(tx + 44, by + 18, bx - (tx + 44), 6, steel_dk);
+    cv_rect(tx + 44, by + 44, bx - (tx + 44), 6, steel_dk);
+    cv_rrect(bx - 2, by - 2, 28, 74, 8, track, earth);
+    cv_rrect(bx, by, 24, 70, 6, steel, track);
+    cv_rect(bx + 3, by + 5, 18, 5, WW_WHITE);
+    cv_rect(bx + 3, by + 62, 18, 5, steel_dk);
+    for (i = 0; i < 3; i++)                     /* dirt curling off the blade */
+        ww_disc(bx + 18 + i * 4, by + 66 - i * 3, 3 + (i & 1), i & 1 ? earth_lt : earth);
+
+    /* little bird on the mound */
+    {
+        int32_t birdx = 214, birdy = 117 - hop + (int32_t)ww_wave(t, 900u, 2);
+        cv_rect(birdx - 10, birdy - 2, 7, 4, window);       /* tail */
+        ww_disc(birdx, birdy, 5, window);                   /* body */
+        cv_rect(birdx - 3, birdy - 2, 4, 3, ww_mix565(window, earth, 80u));  /* wing */
+        ww_disc(birdx + 6, birdy - 4, 4, window);           /* head */
+        cv_rect(birdx + 10, birdy - 4, 3, 3, WW_ORANGE);    /* beak */
+        cv_rect(birdx + 6, birdy - 6, 2, 2, track);         /* eye */
+        if (burst) {
+            cv_line_t(birdx - 4, birdy - 3, birdx - 9, birdy - 8, window, 2);
+            cv_line_t(birdx + 1, birdy - 4, birdx + 1, birdy - 11, window, 2);
+        }
+    }
+
+    /* traffic cone in the left foreground */
+    cv_rect(14, 186, 20, 4, track);
+    for (y = 170; y < 186; y++) {
+        int32_t w = 4 + (y - 170) * 8 / 16;
+        cv_rect(24 - w / 2, y, w, 1, WW_ORANGE);
+        if (y >= 176 && y <= 179)
+            cv_rect(24 - w / 2 + 1, y, w - 2, 1, window);
+    }
+
+    /* a note: expanding cyan ring, sparks, flying dirt */
+    if (burst) {
+        uint32_t q = be * 255u / 450u;
+        int32_t rr = 12 + (int32_t)(be * 36u / 450u);
+        ww_ring(bx + 12, by + 36, rr, 64, ww_mix565(accent, earth, q), 2);
+        for (i = 0; i < 8; i++) {
+            int32_t an = i * 11 + (int32_t)(be / 18u);
+            int32_t sx = bx + 12 + (int32_t)(ww_wave((uint32_t)an * 200u, 1000u, 30));
+            int32_t sy = by + 36 - (int32_t)(be * 34u / 450u) - (i & 1) * 7;
+            ww_disc(sx, sy, 3, (i & 1) ? accent2 : yellow);
+        }
+        for (i = 0; i < 5; i++)
+            ww_disc(bx + 14 + i * 5, by + 70 - (int32_t)(be * 16u / 450u) - i * 3, 3, earth_lt);
+    } else if (keys) {
+        for (i = 0; i < 4; i++)
+            ww_disc(bx + 14 + i * 7, by + 66 - i * 3, 3, (i & 1) ? accent2 : yellow);
+    }
+    cv_blit(0, 0);
 }
 
 /* full-screen takeover while a knob turns. Drawn straight on the panel
@@ -1311,7 +1571,7 @@ static void ww_draw_react(uint8_t kind, uint32_t e, int16_t val)
 {
     static const int8_t DX[8] = {1,0,-1,0, 1,-1,-1,1};
     static const int8_t DY[8] = {0,1,0,-1, 1,1,-1,-1};
-    int32_t i, cx = 120, cy = 86;
+    int32_t i, cx = 120, cy = 97;
     uint16_t ac = WW_KCOL[ww_anim_knob & 3u];      /* the knob's own colour */
     uint32_t p = e * 256u / WW_REACT_MS;
     int32_t amt = ww_anim_amt;                     /* 0..255: the knob's position */
@@ -1393,11 +1653,13 @@ static void ww_draw_react(uint8_t kind, uint32_t e, int16_t val)
 
 static int ww_ui_draw(void)
 {
-    uint32_t k, sig, csig, ksig;
-    static uint32_t ww_sig = 0xFFFFFFFFu, ww_csig = 0xFFFFFFFFu, ww_ksig = 0xFFFFFFFFu;
-    static uint8_t ww_drawn;
+    uint32_t k, csig, ksig;
+    static uint32_t ww_csig = 0xFFFFFFFFu, ww_ksig = 0xFFFFFFFFu;
+    static uint8_t ww_drawn, ww_last_pack = 0xFF, ww_last_preset = 0xFF;
+    static uint32_t ww_flash_t0;
+    static uint8_t ww_flash_on;
     uint32_t beat, ph;
-    int32_t bob = 0, mouth = 3, blink;
+    int32_t bob = 0;
     if (!ww_mode)
         return 0;
     if (song.octave < -1) song.octave = -1;
@@ -1418,24 +1680,30 @@ static int ww_ui_draw(void)
     if (ww_wob_k < 4u && fm1_ms - ww_wob_last >= 250u)
         ww_wob_k = 0xFF;
 
-    /* static chrome: only when the pack, lead or transport changes */
-    sig = song.playing ? 1u : 0u;
-    sig = sig * 131u + (uint32_t)ww_pack;
-    sig = sig * 131u + (uint16_t)trk[WW_LEAD_TRK].preset;
-    sig = sig * 131u + (uint32_t)((ww_chord_on ? 1u : 0u) | (ww_arp_on ? 2u : 0u));
-    if (ui.force || sig != ww_sig) {
-        uint8_t full = (uint8_t)(!ww_drawn || ui.force);
+    /* pack or lead changed: flash the small labels, then get out of the way */
+    if (ww_pack != ww_last_pack || trk[WW_LEAD_TRK].preset != ww_last_preset || ww_last_pack == 0xFF) {
+        ww_last_pack = ww_pack;
+        ww_last_preset = (uint8_t)trk[WW_LEAD_TRK].preset;
+        ww_flash_t0 = fm1_ms;
+        ww_flash_on = 1;
+        ww_csig = 0xFFFFFFFFu;
+        ww_ksig = 0xFFFFFFFFu;
+    }
+    if (ww_flash_on && fm1_ms - ww_flash_t0 >= 1500u) {
+        ww_flash_on = 0;
+        ww_csig = 0xFFFFFFFFu;
+    }
+    if (!ww_drawn || ui.force) {
+        lcd_fill(0, 0, 240, 240, T_BG);
         ww_drawn = 1;
-        ww_sig = sig;
-        ww_csig = 0xFFFFFFFFu;          /* force the character with it */
-        ww_draw_static(full);
-        ww_ksig = 0xFFFFFFFFu;          /* then the strip with it */
+        ww_csig = 0xFFFFFFFFu;
+        ww_ksig = 0xFFFFFFFFu;
     }
 
-    /* the knob strip alone: macros, knob highlight and the turn wobble */
+    /* the compact knob strip: macros, knob highlight and the turn wobble */
     {
         const ww_macro_t *m = ww_lead_macros();
-        ksig = (uint32_t)ww_last_k;
+        ksig = (uint32_t)ww_pack * 7u + (uint32_t)ww_last_k;
         for (k = 0; k < 4u; k++)
             ksig = ksig * 131u + (uint16_t)trk[WW_LEAD_TRK].p[m[k].param];
         if (ww_wob_k < 4u)
@@ -1446,7 +1714,7 @@ static int ww_ui_draw(void)
         }
     }
 
-    /* the buddy: beat-synced bob + mouth, occasional blink, excited by keys */
+    /* the scene bobs on the beat; the pack alone decides which world is shown */
     beat = song.g[G_BPM] > 0 ? 60000u / (uint32_t)song.g[G_BPM] : 500u;
     ph = beat ? fm1_ms % beat : 0u;
     if (song.playing) {
@@ -1454,11 +1722,7 @@ static int ww_ui_draw(void)
             bob = -6;
         else if (ph < beat / 5u)
             bob = -3;
-        mouth = ph < beat / 6u ? 10 : 3;
-    } else {
-        mouth = 2;
     }
-    blink = ((fm1_ms / 90u) % 43u) < 2u;
     {   /* reaction envelope: squash 0.85Y, stretch 1.15, then settle */
         uint32_t re = ww_anim_on ? fm1_ms - ww_anim_t0 : 1000u;
         if (re < 80u) {
@@ -1476,32 +1740,13 @@ static int ww_ui_draw(void)
         }
     }
     {
-        int32_t eyeh = blink ? 3 : 16, keys = fm1_in.notes != 0;
-        int32_t sway = 0, arm = 0, dot = 0;
-        int32_t pi = trk[WW_LEAD_TRK].preset;
-        uint8_t scene = 0xFF;           /* the pack's (or the instrument's) little show */
-        if (ww_pack == 3)
-            scene = 4;                  /* ROCK: bulldozer */
-        else if (ww_pack == 2)
-            scene = 8;                  /* BOSSA: nylon guitar */
-        else if (pi == 8)
-            scene = 8;                  /* PLUCK: guitar */
-        else if (pi == 5)
-            scene = 5;                  /* SINE KEY: piano */
-        else if (pi == 0)
-            scene = 0;                  /* SAW LEAD: UFO */
-        uint8_t special = (uint8_t)(scene != 0xFF);
-        if (song.playing && beat) {
+        int32_t keys = fm1_in.notes != 0;
+        int32_t sway = 0;
+        if (song.playing && beat)
             sway = (ph < beat / 2u) ? -3 : 3;       /* side-to-side sway */
-            arm = (ph < beat / 5u) ? -8 : 0;        /* arms raise on the beat */
-            dot = (int32_t)((fm1_ms % beat) * 4u / beat);
-        }
-        if (keys) {                     /* a key is down: wide eyes, big grin, hop */
-            eyeh = 20;
-            mouth = 13;
+        if (keys)                       /* a key is down: a little hop */
             bob -= 4;
-        }
-        if (ww_anim_on) {               /* every knob turn gets a quick body hop */
+        if (ww_anim_on) {               /* every knob turn gets a quick hop */
             uint32_t re = ((fm1_ms - ww_anim_t0) / 33u) * 33u;
             int32_t hop;
             if (re < 60u)
@@ -1518,41 +1763,31 @@ static int ww_ui_draw(void)
             else if (re < 180u)
                 sway -= 2;
         }
-        if (special) {
-            /* smooth animation: redraw ~30 fps with time in the signature */
-            csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^ ((uint32_t)scene << 12) ^
-                   (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
-            if (csig != ww_csig) {
-                ww_csig = csig;
-                if (scene == 8)
-                    ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-                else if (scene == 5)
-                    ww_draw_piano(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-                else if (scene == 4)
-                    ww_draw_dozer(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-                else
-                    ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
-            }
-        } else {
-            csig = (uint32_t)(bob + 20) * 10000u + (uint32_t)(sway + 4) * 1000u +
-                   (uint32_t)(arm + 8) * 100u + (uint32_t)mouth * 10u + (uint32_t)eyeh +
-                   (uint32_t)dot * 500u + (keys ? 1000000u : 0u) + (song.playing ? 2000000u : 0u);
-            if (ww_anim_on)
-                csig ^= (uint32_t)(fm1_ms / 33u) * 7u;   /* animate the buddy during a reaction */
-            if (csig != ww_csig) {
-                ww_csig = csig;
-                ww_draw_char(bob, sway, arm, mouth, eyeh, dot, (uint8_t)song.playing, (uint8_t)keys);
-            }
+        /* smooth animation: redraw ~30 fps with time in the signature */
+        csig = 0x80000000u ^ ((uint32_t)(fm1_ms / 33u) * 7u) ^
+               ((uint32_t)ww_pack << 12) ^ (keys ? 2u : 0u) ^ (song.playing ? 1u : 0u);
+        if (csig != ww_csig) {
+            ww_csig = csig;
+            if (ww_pack == 0)
+                ww_draw_ufo(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+            else if (ww_pack == 1)
+                ww_draw_cat(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+            else if (ww_pack == 2)
+                ww_draw_guitar(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
+            else
+                ww_draw_dozer(fm1_ms, bob, sway, (uint8_t)keys, (uint8_t)song.playing);
         }
     }
+    if (ww_flash_on)
+        ww_draw_flash();
     if (ww_anim_on) {                       /* the character reacts to the knob turn */
         uint32_t e = fm1_ms - ww_anim_t0;
         if (e < WW_REACT_MS) {
             ww_draw_react(ww_anim_kind, e, ww_anim_val);
         } else {
             ww_anim_on = 0;
-            ww_sig = 0xFFFFFFFFu;           /* chrome/buddy redraw, cleared */
-            ww_csig = 0xFFFFFFFFu;
+            ww_csig = 0xFFFFFFFFu;          /* scene redraw, cleared */
+            ww_ksig = 0xFFFFFFFFu;
         }
     }
     return 1;

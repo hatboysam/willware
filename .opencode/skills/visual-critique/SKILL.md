@@ -101,6 +101,8 @@ Capture these separately; do not put everything in one sheet.
 
 See `references/willware-visual-code.md` for the drawing functions, animation state,
 colour tokens, dirty-signature rules, input-script mapping, and the current opportunity list.
+See `docs/h1-graphics-style.md` for the h1 graphics/style reference, the COZY cat-by-window
+style breakdown, and the Willware visual priorities to apply before changing scenes or layout.
 
 ## Files
 
