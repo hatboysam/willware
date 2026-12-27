@@ -4,6 +4,8 @@
  * env: LEAD=1  a scratch bossa-ish melody on track 4 (judge the live lead tone)
  *      LEAD_IDX=n  use the pack's nth lead voice (0..nleads-1) with LEAD=1
  *      SOLO=n  mute the other tracks (1 drums, 2 bass, 3 chords, 4 lead)
+ *      SECTION=n  render evolution section 0..15
+ *      EVOLVE=1  advance the evolution at loop boundaries while rendering
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +24,8 @@ int main(int argc, char **argv)
     int secs = argc > 3 ? atoi(argv[3]) : 20;
     int solo = getenv("SOLO") ? atoi(getenv("SOLO")) : 0;
     int lead_idx = getenv("LEAD_IDX") ? atoi(getenv("LEAD_IDX")) : -1;
+    int section = getenv("SECTION") ? atoi(getenv("SECTION")) : -1;
+    int evolve = getenv("EVOLVE") ? 1 : 0;
     uint32_t f, i, frames;
     FILE *w;
 
@@ -54,6 +58,8 @@ int main(int argc, char **argv)
         }
         trk[3].p[P_SLEN] = 32;
     }
+    if (section >= 0)
+        ww_evolve_apply((uint8_t)section);
     if (solo >= 1 && solo <= (int)NTRK)
         for (i = 0; i < NTRK; i++)
             if ((int)i + 1 != solo)
@@ -69,6 +75,8 @@ int main(int argc, char **argv)
     for (f = 0; f < frames; f += CTL) {
         int32_t o[2 * CTL];
         mix_block(o, CTL);
+        if (evolve)
+            ww_evolve_poll();
         for (i = 0; i < CTL; i++)
             wav_put(w, o[2 * i], o[2 * i + 1]);
     }

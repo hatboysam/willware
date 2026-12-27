@@ -42,7 +42,7 @@ static void lead_melody(void)
     trk[3].p[P_SLEN] = 32;
 }
 
-static loud_t render(uint8_t pack, uint8_t with_lead)
+static loud_t render_sect(uint8_t pack, uint8_t with_lead, int sect)
 {
     uint32_t f, i, frames = FS * SECONDS, skip = FS * WARMUP_S, n = 0;
     double sum = 0.0;
@@ -55,6 +55,8 @@ static loud_t render(uint8_t pack, uint8_t with_lead)
         trk[i].engine = trk[i].eng_req;
         eng_mem_claim(&trk[i]);
     }
+    if (sect >= 0)
+        ww_evolve_apply((uint8_t)sect);
     if (with_lead)
         lead_melody();
     transport_req = 1;
@@ -78,10 +80,15 @@ static loud_t render(uint8_t pack, uint8_t with_lead)
     return r;
 }
 
+static loud_t render(uint8_t pack, uint8_t with_lead)
+{
+    return render_sect(pack, with_lead, -1);
+}
+
 int main(void)
 {
     double lead[WW_NPACK], autos[WW_NPACK], lo, hi;
-    uint32_t p;
+    uint32_t p, s;
     int bad = 0;
 
     for (p = 0; p < WW_NPACK; p++) {
@@ -131,9 +138,34 @@ int main(void)
         bad = 1;
     }
 
+    /* every evolution section's auto mix stays in the same band and never clips */
+    for (p = 0; p < WW_NPACK; p++) {
+        double slo = 99.0, shi = -99.0;
+        for (s = 0; s < WW_EVO_SECTIONS; s++) {
+            loud_t e = render_sect((uint8_t)p, 0, (int)s);
+            if (e.rms < slo) slo = e.rms;
+            if (e.rms > shi) shi = e.rms;
+            if (e.rms < TARGET_AUTO - TOL_AUTO || e.rms > TARGET_AUTO + TOL_AUTO) {
+                printf("loudness: %s section %u auto mix %.1f dBFS is outside %.1f +/- %.1f\n",
+                       ww_packs[p].name, (unsigned)s, e.rms, TARGET_AUTO, TOL_AUTO);
+                bad = 1;
+            }
+            if (e.peak > MAX_PEAK_DB) {
+                printf("loudness: %s section %u peaks at %.1f dBFS (limit %.1f)\n",
+                       ww_packs[p].name, (unsigned)s, e.peak, MAX_PEAK_DB);
+                bad = 1;
+            }
+        }
+        if (shi - slo > MAX_SPREAD + 0.5) {
+            printf("loudness: %s sections spread %.1f dB (limit %.1f)\n",
+                   ww_packs[p].name, shi - slo, MAX_SPREAD + 0.5);
+            bad = 1;
+        }
+    }
+
     if (bad)
         return 1;
-    printf("loudness: %u packs within %.1f dB, peaks below %.1f dBFS\n",
-           (unsigned)WW_NPACK, MAX_SPREAD, MAX_PEAK_DB);
+    printf("loudness: %u packs within %.1f dB, %u sections each, peaks below %.1f dBFS\n",
+           (unsigned)WW_NPACK, MAX_SPREAD, (unsigned)WW_EVO_SECTIONS, MAX_PEAK_DB);
     return 0;
 }

@@ -169,15 +169,18 @@ static void ww_lead_voice(track_t *l)
         l->p[P_ATK] = 34; l->p[P_REL] = 88;   /* ~12 ms attack, natural ring */
         l->p[P_SGATE] = 84;
         l->p[P_ITYPE] = 0;
-    } else {                        /* ROCK: electric guitar (distorted saw, no fuzz smear) */
+    } else {                        /* ROCK: electric guitar (warm driven saw, no fuzz smear) */
         l->p[P_LEVEL] = 98;         /* level-matched to the other packs */
         l->p[P_VOICE] = V_POLY; l->p[P_DETUNE] = 8;
         l->p[P_CHOR] = 0; l->p[P_DLY] = 16; l->p[P_REV] = 14; l->p[P_GLIDE] = 0;
         l->p[P_E0] = 0;             /* saw */
-        l->p[P_E4] = 104;           /* bright, cut through */
-        l->p[P_E5] = 26;            /* a little bite */
-        l->p[P_E6] = 104;           /* amp drive */
-        l->p[P_DIST] = 45;          /* overdrive, but close intervals stay distinct */
+        l->p[P_E1] = 8;             /* two saws, a little thick */
+        l->p[P_E2] = 64;
+        l->p[P_E4] = 98;            /* warm cab cutoff, still cuts through */
+        l->p[P_E5] = 14;            /* midrange bite, not fizz */
+        l->p[P_E6] = 118;           /* amp drive */
+        l->p[P_DIST] = 48;          /* overdrive, but close intervals stay distinct */
+        l->p[P_ATK] = 4; l->p[P_DEC] = 62; l->p[P_SUS] = 100; l->p[P_REL] = 55;
         l->p[P_ITYPE] = 0;          /* no FUZZ insert: it smeared fast E/F and A/B pairs */
     }
     ww_lead_extras(l);
@@ -258,11 +261,1332 @@ static void ww_acc(track_t *t, uint32_t s, uint32_t mask) { t->step[s].acc |= (u
 static void ww_nacc(track_t *t, uint32_t s) { t->step[s].flags |= SF_ACCENT; }
 static void ww_slide(track_t *t, uint32_t s) { t->step[s].flags |= SF_SLIDE; }
 
+/* ------------------------------------------------------------------ arrangements ---
+ * Every pack is a 64-step phrase (four 16-step blocks). ww_arrange() writes one
+ * of sixteen sections (eight moods x two passes): a new section every time the
+ * phrase loops, so the backing track grows, breaks down and comes back without
+ * touching the live lead. Section 0 is the familiar opening groove. */
+#define WW_EVO_SECTIONS 16u
+static uint8_t ww_evo_sect, ww_evo_playing, ww_evo_have;
+static uint16_t ww_evo_last;
+static void ww_arrange(uint8_t pack, uint8_t sect);
+
+#define WW_T_KICK  0x01u
+#define WW_T_SNARE 0x02u
+#define WW_T_CLAP  0x04u
+#define WW_T_HAT   0x08u
+#define WW_T_OHAT  0x10u
+#define WW_T_TOM   0x20u
+#define WW_T_RIM   0x40u
+#define WW_T_BELL  0x80u
+
+static void ww_power(track_t *t, uint32_t s, uint8_t root)
+{
+    uint8_t v[3];
+    v[0] = root; v[1] = (uint8_t)(root + 7u); v[2] = (uint8_t)(root + 12u);
+    ww_note(t, s, v, 3);
+}
+
+static void ww_tri_chord(uint8_t root, uint8_t inv, uint8_t *o)
+{
+    switch (root % 12u) {
+    case 9:                                     /* A */
+        if (inv) { o[0] = 57; o[1] = 60; o[2] = 64; }
+        else     { o[0] = 60; o[1] = 64; o[2] = 67; }
+        break;
+    case 5:                                     /* F */
+        if (inv) { o[0] = 60; o[1] = 65; o[2] = 69; }
+        else     { o[0] = 57; o[1] = 60; o[2] = 65; }
+        break;
+    case 7:                                     /* G */
+        if (inv) { o[0] = 59; o[1] = 62; o[2] = 67; }
+        else     { o[0] = 55; o[1] = 59; o[2] = 62; }
+        break;
+    case 0:                                     /* C */
+        if (inv) { o[0] = 60; o[1] = 64; o[2] = 67; }
+        else     { o[0] = 55; o[1] = 60; o[2] = 64; }
+        break;
+    default:
+        o[0] = 60; o[1] = 64; o[2] = 67;
+        break;
+    }
+}
+
+/* ---------------------------------------------------------------- TECHNO --- */
+static void ww_arr_techno(uint8_t mood, uint8_t pass)
+{
+    track_t *d = &trk[0], *b = &trk[1], *c = &trk[2];
+    static const uint8_t TR0[8][4] = {
+        {45,45,45,45}, {45,45,41,43}, {45,45,45,45}, {45,45,41,43},
+        {45,41,43,45}, {45,45,41,41}, {45,41,48,43}, {45,41,43,45}
+    };
+    static const uint8_t TR1[8][4] = {
+        {45,45,41,43}, {45,45,48,43}, {45,45,45,41}, {45,45,43,41},
+        {45,48,41,43}, {45,45,45,45}, {45,43,41,45}, {45,45,41,43}
+    };
+    static const int8_t TS[5][16] = {
+        { 0, 0,12, 0,  3, 0, 7, 0,  0, 0,12, 0,  3,-2, 7, 0},
+        { 0, 0,12, 7,  0, 3,12, 0,  0, 7,12, 0,  3, 0,10,-2},
+        { 0,12, 0, 7, 12, 0, 3,12,  0,12, 7, 0, 12, 3, 0,-2},
+        { 0,12, 0,12,  0, 7,12, 3,  0,12, 7,12,  3,10,12, 0},
+        { 0, 0, 0, 0,  0, 0, 7, 0,  0, 0, 0, 0, 12, 0, 7, 0}
+    };
+    static const uint16_t TSL[5] = {
+        (1u << 2) | (1u << 7) | (1u << 15),
+        (1u << 3) | (1u << 7) | (1u << 11) | (1u << 15),
+        (1u << 1) | (1u << 4) | (1u << 6) | (1u << 10) | (1u << 13) | (1u << 15),
+        (1u << 1) | (1u << 3) | (1u << 5) | (1u << 8) | (1u << 10) | (1u << 15),
+        (1u << 12)
+    };
+    static const int16_t TCUT[8] = {58,62,46,68,70,42,62,64};
+    const uint8_t *roots = pass ? TR1[mood] : TR0[mood];
+    uint8_t sid = 0, blk, p;
+    uint32_t i;
+
+    switch (mood) {
+    case 0: sid = pass ? 1 : 0; break;
+    case 1: sid = pass ? 2 : 0; break;
+    case 2: sid = 1; break;
+    case 3: sid = 2; break;
+    case 4: sid = 3; break;
+    case 5: sid = 4; break;
+    case 6: sid = pass ? 2 : 1; break;
+    default: sid = pass ? 1 : 0; break;
+    }
+
+    d->p[P_SLEN] = 64;
+    b->p[P_SLEN] = 64;
+    c->p[P_SLEN] = 64;
+    d->p[P_LEVEL] = 100;
+    d->p[P_LN0] = 127; d->p[P_LN1] = 90; d->p[P_LN2] = 100;
+    d->p[P_LN3] = 52;  d->p[P_LN4] = 82; d->p[P_LN5] = 74;
+    d->p[P_LN6] = 78;  d->p[P_LN7] = 90;
+
+    /* drums */
+    if (mood == 0 && !pass) {
+        for (i = 0; i < 64u; i++) {
+            p = (uint8_t)(i % 16u);
+            ww_addhit(d, i, WW_T_HAT);
+            if ((p & 3u) == 0u)
+                ww_addhit(d, i, WW_T_KICK);
+            if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                ww_addhit(d, i, WW_T_OHAT);
+                ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+            }
+            if (p == 4u || p == 12u)
+                ww_addhit(d, i, WW_T_CLAP);
+            if (p == 7u || p == 15u)
+                ww_addhit(d, i, WW_T_RIM);
+            if (p == 4u || p == 12u)
+                ww_acc(d, i, WW_T_KICK);
+        }
+    } else if (mood == 2) {
+        d->p[P_LN3] = 44;
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            for (p = 0; p < 16u; p++) {
+                uint8_t v;
+                i = o + p;
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u && p != 2u && p != 6u && p != 10u && p != 14u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 2u || p == 6u || p == 10u || p == 14u)
+                    ww_addhit(d, i, WW_T_OHAT);
+                if (p == 3u || p == 7u || p == 11u || p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (blk == 3u && p >= 12u) {
+                    ww_addhit(d, i, WW_T_SNARE);
+                    if (p == 13u || p == 15u)
+                        ww_addhit(d, i, WW_T_TOM);
+                }
+                v = (p & 3u) == 0u ? 108u : 74u;
+                if (blk == 3u && p >= 12u)
+                    v = (uint8_t)(72u + (p - 12u) * 14u);
+                ww_vel(d, i, v);
+            }
+        }
+    } else if (mood == 5) {
+        d->p[P_LN3] = 40; d->p[P_LN6] = 64;
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            for (p = 0; p < 16u; p++) {
+                uint8_t v;
+                i = o + p;
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 3u || p == 11u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (p == 14u)
+                    ww_addhit(d, i, WW_T_OHAT);
+                if (blk == 3u && p >= 12u) {
+                    ww_addhit(d, i, WW_T_SNARE);
+                    if (p == 14u || p == 15u)
+                        ww_addhit(d, i, WW_T_TOM);
+                }
+                v = (p & 3u) == 0u ? 98u : 76u;
+                if (blk == 3u && p >= 12u)
+                    v = (uint8_t)(70u + (p - 12u) * 14u);
+                ww_vel(d, i, v);
+            }
+        }
+    } else {
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            for (p = 0; p < 16u; p++) {
+                i = o + p;
+                int hat = 1;
+                if (mood == 3 && (p == 2u || p == 6u || p == 10u || p == 14u))
+                    hat = 1;
+                if (hat)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (mood == 3) {
+                    if ((p & 3u) == 0u)
+                        ww_addhit(d, i, WW_T_KICK);
+                    if (p == 2u || p == 6u || p == 10u || p == 14u)
+                        ww_addhit(d, i, WW_T_OHAT);
+                    if (blk >= 1u && (p == 7u || p == 15u))
+                        ww_addhit(d, i, WW_T_RIM);
+                    if (blk >= 2u && (p == 4u || p == 12u)) {
+                        ww_addhit(d, i, WW_T_CLAP);
+                        ww_acc(d, i, WW_T_KICK);
+                    }
+                    if (blk == 3u && (p == 13u || p == 14u || p == 15u)) {
+                        ww_addhit(d, i, WW_T_TOM);
+                        if (p == 15u)
+                            ww_addhit(d, i, WW_T_RIM);
+                    }
+                    if (blk >= 2u)
+                        ww_acc(d, i, WW_T_HAT);
+                    continue;
+                }
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                    ww_addhit(d, i, WW_T_OHAT);
+                    ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+                }
+                if (p == 4u || p == 12u) {
+                    ww_addhit(d, i, WW_T_CLAP);
+                    ww_acc(d, i, WW_T_KICK);
+                }
+                if (p == 7u || p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (mood == 1 || mood == 6 || (mood == 0 && pass) ||
+                    mood == 7 || mood == 4) {
+                    if (p == 3u || p == 11u)
+                        ww_addhit(d, i, WW_T_RIM);
+                }
+                if (mood == 4) {
+                    if (p == 0u || p == 8u) {
+                        ww_addhit(d, i, WW_T_OHAT);
+                        ww_acc(d, i, WW_T_OHAT | WW_T_KICK);
+                    }
+                    if (p == 9u)
+                        ww_addhit(d, i, WW_T_RIM);
+                }
+                if ((mood == 7 && blk == 3u) || (mood == 4 && (blk == 1u || blk == 3u)) ||
+                    ((mood == 1 || mood == 6 || (mood == 0 && pass)) && blk == 3u)) {
+                    if (p == 13u || p == 14u || p == 15u)
+                        ww_addhit(d, i, WW_T_TOM);
+                }
+                if (mood == 7 && p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+            }
+        }
+    }
+
+    /* bass */
+    b->p[P_LEVEL] = 92;
+    b->p[P_E4] = TCUT[mood];
+    b->p[P_E5] = 108; b->p[P_E6] = 44;
+    b->p[P_SGATE] = 50; b->p[P_GLIDE] = 12; b->p[P_DIST] = 30;
+    {
+        static const uint8_t TALT[5] = {1, 2, 3, 0, 1};
+        for (i = 0; i < 64u; i++) {
+            uint32_t blk_i = i / 16u, root = roots[blk_i];
+            uint8_t bsid = sid;
+            p = (uint8_t)(i % 16u);
+            if (blk_i == 3u && mood != 5u)
+                bsid = TALT[sid];
+            ww_note1(b, i, (uint8_t)(root + TS[bsid][p]));
+            ww_vel(b, i, (p & 3u) == 0u ? 116u : 92u);
+            if ((TSL[bsid] >> p) & 1u)
+                ww_slide(b, i);
+        }
+    }
+
+    /* chords */
+    c->p[P_LEVEL] = 62; c->p[P_SGATE] = 28;
+    c->p[P_E4] = 82; c->p[P_E6] = 26;
+    if (mood == 0 && !pass) {
+        uint8_t v[3];
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            v[0] = 60; v[1] = 64; v[2] = 67;
+            ww_note(c, o + 4u, v, 3);
+            ww_note(c, o + 12u, v, 3);
+            v[0] = 57; v[1] = 60; v[2] = 64;
+            ww_note(c, o + 14u, v, 3);
+            ww_nacc(c, o + 4u);
+            ww_nacc(c, o + 12u);
+        }
+        return;
+    }
+    if (mood == 1) {
+        c->p[P_LEVEL] = 58; c->p[P_SGATE] = 30; c->p[P_E4] = 78;
+    } else if (mood == 2) {
+        c->p[P_LEVEL] = 50; c->p[P_SGATE] = 40; c->p[P_E4] = 66;
+    } else if (mood == 3) {
+        c->p[P_LEVEL] = 58; c->p[P_SGATE] = 24; c->p[P_E4] = 76;
+    } else if (mood == 4) {
+        c->p[P_LEVEL] = 60; c->p[P_SGATE] = 26; c->p[P_E4] = 78;
+    } else if (mood == 5) {
+        c->p[P_LEVEL] = 54; c->p[P_SGATE] = 110; c->p[P_E4] = 66;
+    } else if (mood == 6) {
+        c->p[P_LEVEL] = 58; c->p[P_SGATE] = 28; c->p[P_E4] = 74;
+    } else {
+        c->p[P_LEVEL] = 58; c->p[P_SGATE] = 28; c->p[P_E4] = 76;
+    }
+    for (blk = 0; blk < 4u; blk++) {
+        uint32_t o = (uint32_t)blk * 16u;
+        uint8_t ch[3], alt[3];
+        ww_tri_chord(roots[blk], pass ? 1u : 0u, ch);
+        ww_tri_chord(roots[blk], pass ? 0u : 1u, alt);
+        switch (mood) {
+        case 0:                                 /* pass 1 variant */
+            ww_note(c, o + 4u, ch, 3); ww_nacc(c, o + 4u);
+            ww_note(c, o + 10u, alt, 3);
+            ww_note(c, o + 12u, ch, 3); ww_nacc(c, o + 12u);
+            ww_note(c, o + 14u, alt, 3);
+            ww_note(c, o + 15u, ch, 3);
+            break;
+        case 1:
+            ww_note(c, o + 4u, ch, 3); ww_nacc(c, o + 4u);
+            ww_note(c, o + 10u, alt, 3);
+            ww_note(c, o + 12u, ch, 3); ww_nacc(c, o + 12u);
+            ww_note(c, o + 14u, alt, 3);
+            break;
+        case 2:
+            ww_note(c, o + 6u, ch, 3); ww_nacc(c, o + 6u);
+            ww_note(c, o + 14u, alt, 3);
+            break;
+        case 3:
+            ww_note(c, o + 4u, ch, 3); ww_nacc(c, o + 4u);
+            ww_note(c, o + 6u, alt, 3);
+            ww_note(c, o + 8u, ch, 3);
+            ww_note(c, o + 10u, alt, 3);
+            ww_note(c, o + 12u, ch, 3); ww_nacc(c, o + 12u);
+            ww_note(c, o + 14u, alt, 3);
+            break;
+        case 4:
+            ww_note(c, o + 2u, ch, 3); ww_nacc(c, o + 2u);
+            ww_note(c, o + 6u, alt, 3);
+            ww_note(c, o + 10u, ch, 3); ww_nacc(c, o + 10u);
+            ww_note(c, o + 14u, alt, 3);
+            if (pass)
+                ww_note(c, o + 15u, ch, 3);
+            break;
+        case 5:
+            ww_note(c, o + 0u, ch, 3);
+            ww_note(c, o + 8u, ch, 3);
+            break;
+        case 6:
+            ww_note(c, o + 2u, ch, 3); ww_nacc(c, o + 2u);
+            ww_note(c, o + 6u, alt, 3);
+            ww_note(c, o + 10u, ch, 3); ww_nacc(c, o + 10u);
+            ww_note(c, o + 14u, alt, 3);
+            break;
+        default:
+            ww_note(c, o + 4u, ch, 3); ww_nacc(c, o + 4u);
+            ww_note(c, o + 8u, alt, 3);
+            ww_note(c, o + 12u, ch, 3); ww_nacc(c, o + 12u);
+            ww_note(c, o + 14u, alt, 3);
+            if (pass)
+                ww_note(c, o + 15u, ch, 3);
+            break;
+        }
+    }
+}
+
+/* ----------------------------------------------------------------- HOUSE --- */
+static const uint8_t WW_H_CH[4][4] = {
+    {60,64,67,71},   /* Am9  */
+    {57,60,64,67},   /* Fmaj9 */
+    {53,57,60,64},   /* Dm9  */
+    {59,62,65,69}    /* G13  */
+};
+static const uint8_t WW_H_ROOT[4]  = {45,41,38,43};
+static const uint8_t WW_H_FIFTH[4] = {52,48,45,50};
+
+static void ww_arr_house(uint8_t mood, uint8_t pass)
+{
+    track_t *d = &trk[0], *b = &trk[1], *c = &trk[2];
+    static const uint8_t HP[2][8][4] = {
+        { {0,1,2,3}, {0,1,3,0}, {0,0,1,1}, {0,1,2,3},
+          {0,1,2,3}, {0,0,1,3}, {2,1,0,3}, {0,1,3,0} },
+        { {0,1,2,3}, {0,1,2,3}, {0,1,1,3}, {0,1,3,0},
+          {0,1,3,0}, {0,1,0,3}, {2,3,0,1}, {0,1,2,3} }
+    };
+    static const uint8_t HRHY[6][8] = {
+        {2,6,10,14,0xFF,0,0,0},
+        {2,5,10,13,0xFF,0,0,0},
+        {2,10,0xFF,0,0,0,0,0},
+        {2,4,6,10,12,14,0xFF,0},
+        {3,6,11,14,0xFF,0,0,0},
+        {2,6,10,12,14,0xFF,0,0}
+    };
+    static const uint8_t HCH[2][8] = {
+        {0,1,2,3,5,2,4,3},
+        {1,5,4,4,1,2,0,3}
+    };
+    static const uint8_t BASS_IN_MOOD[2][8] = {
+        {0,1,2,3,4,2,5,3},
+        {1,1,2,4,4,2,5,1}
+    };
+    static const int16_t HBCUT[8] = {50,56,44,56,62,48,58,60};
+    static const int16_t HBFREQ[8] = {34,34,54,42,34,50,34,34};
+    const uint8_t *prog = HP[pass][mood];
+    uint8_t blk, k;
+
+    d->p[P_SLEN] = 64;
+    b->p[P_SLEN] = 64;
+    c->p[P_SLEN] = 64;
+    d->p[P_LEVEL] = 109;
+    d->p[P_LN0] = 127; d->p[P_LN1] = 0;  d->p[P_LN2] = 84;
+    d->p[P_LN3] = 46;  d->p[P_LN4] = 82; d->p[P_LN5] = 0;
+    d->p[P_LN6] = 40;  d->p[P_LN7] = 0;
+    d->p[P_E1] = 48; d->p[P_E2] = 62; d->p[P_E3] = 50;
+    d->p[P_E4] = 80; d->p[P_E5] = 104; d->p[P_E7] = 12;
+    d->p[P_SSWING] = 30;
+
+    /* drums */
+    if (mood == 0 && !pass) {
+        uint32_t i;
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            if ((p & 3u) == 0u)
+                ww_addhit(d, i, WW_T_KICK);
+            ww_addhit(d, i, WW_T_HAT);
+            if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                ww_addhit(d, i, WW_T_OHAT);
+                ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+            }
+            if (p == 4u || p == 12u) {
+                ww_addhit(d, i, WW_T_CLAP);
+                ww_acc(d, i, WW_T_CLAP);
+            }
+            if (p == 7u || p == 15u)
+                ww_addhit(d, i, WW_T_RIM);
+            ww_vel(d, i, (p & 3u) == 0u ? 96u :
+                       (p == 2u || p == 6u || p == 10u || p == 14u) ? 76u :
+                       (p == 4u || p == 12u) ? 88u : 30u);
+        }
+    } else if (mood == 2) {
+        d->p[P_LN3] = 36; d->p[P_LN2] = 60; d->p[P_LN5] = 76; d->p[P_LEVEL] = 104;
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint8_t v;
+                uint32_t i = o + p;
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u && p != 6u && p != 14u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 6u || p == 14u) {
+                    ww_addhit(d, i, WW_T_OHAT);
+                    ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+                }
+                if (p == 3u || p == 7u || p == 11u || p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (p == 12u)
+                    ww_addhit(d, i, WW_T_CLAP);
+                if (blk == 3u && p >= 13u) {
+                    ww_addhit(d, i, WW_T_CLAP);
+                    if (p == 14u || p == 15u)
+                        ww_addhit(d, i, WW_T_TOM);
+                }
+                v = (p & 3u) == 0u ? 92u :
+                    (p == 6u || p == 14u) ? 70u : p == 12u ? 78u : 34u;
+                if (blk == 3u && p >= 13u)
+                    v = (uint8_t)(70u + (p - 13u) * 12u);
+                ww_vel(d, i, v);
+            }
+        }
+    } else if (mood == 5) {
+        d->p[P_LEVEL] = 106; d->p[P_LN2] = 72; d->p[P_LN3] = 40;
+        d->p[P_LN4] = 74; d->p[P_LN5] = 76; d->p[P_LN6] = 36;
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint8_t v;
+                uint32_t i = o + p;
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u && p != 2u && p != 6u && p != 10u && p != 14u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                    ww_addhit(d, i, WW_T_OHAT);
+                    ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+                }
+                if (p == 4u || p == 12u)
+                    ww_addhit(d, i, WW_T_CLAP);
+                if (p == 7u || p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (blk == 3u && p >= 12u) {
+                    ww_addhit(d, i, WW_T_CLAP);
+                    if (p == 13u || p == 15u)
+                        ww_addhit(d, i, WW_T_TOM);
+                }
+                v = (p & 3u) == 0u ? 90u :
+                    (p == 2u || p == 6u || p == 10u || p == 14u) ? 68u : 30u;
+                if (blk == 3u && p >= 12u)
+                    v = (uint8_t)(72u + (p - 12u) * 12u);
+                ww_vel(d, i, v);
+            }
+        }
+    } else {
+        d->p[P_LN5] = 78;                       /* toms for the fills */
+        if (mood == 4) d->p[P_LN2] = 92;
+        if (mood == 7) { d->p[P_LN2] = 90; d->p[P_LN5] = 82; }
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if ((p & 3u) == 0u)
+                    ww_addhit(d, i, WW_T_KICK);
+                ww_addhit(d, i, WW_T_HAT);
+                if ((p == 2u || p == 6u || p == 10u || p == 14u) &&
+                    !(mood == 3 && blk < 2u)) {
+                    ww_addhit(d, i, WW_T_OHAT);
+                    ww_acc(d, i, WW_T_OHAT | WW_T_HAT);
+                }
+                if ((p == 4u || p == 12u) && !(mood == 3 && blk < 2u)) {
+                    ww_addhit(d, i, WW_T_CLAP);
+                    ww_acc(d, i, WW_T_CLAP);
+                }
+                if (p == 7u || p == 15u)
+                    ww_addhit(d, i, WW_T_RIM);
+                if (mood == 1 || mood == 4 || mood == 6 || mood == 7 || (mood == 0 && pass)) {
+                    if (p == 3u || p == 11u)
+                        ww_addhit(d, i, WW_T_RIM);
+                }
+                if (mood == 3) {
+                    if (blk >= 1u && (p == 7u || p == 15u))
+                        ww_addhit(d, i, WW_T_RIM);
+                    if (blk >= 2u && (p == 3u || p == 11u))
+                        ww_addhit(d, i, WW_T_RIM);
+                }
+                if ((mood == 6 && p == 6u) || (mood == 6 && p == 14u))
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((((mood == 7 || mood == 4 || (mood == 0 && pass)) &&
+                      ((blk == 1u || blk == 3u) && (p == 13u || p == 14u))) ||
+                     ((mood == 7 || mood == 1u || mood == 3) && blk == 3u && p == 15u) ||
+                     (mood == 3 && blk == 3u && (p == 13u || p == 14u)))) {
+                    ww_addhit(d, i, WW_T_TOM);
+                }
+                ww_vel(d, i, (p & 3u) == 0u ? 96u :
+                           (p == 2u || p == 6u || p == 10u || p == 14u) ? 76u :
+                           (p == 4u || p == 12u) ? 88u : 30u);
+            }
+        }
+    }
+
+    /* bass */
+    b->p[P_LEVEL] = (mood == 5) ? 105 : 109;
+    b->p[P_E4] = HBCUT[mood];
+    b->p[P_E5] = 24; b->p[P_E6] = 18;
+    b->p[P_SGATE] = HBFREQ[mood];
+    b->p[P_SSWING] = 30; b->p[P_SLEN] = 64;
+    {
+        uint8_t pat = BASS_IN_MOOD[pass][mood];
+        for (blk = 0; blk < 4u; blk++) {
+            uint8_t ci = prog[blk], root = WW_H_ROOT[ci], fifth = WW_H_FIFTH[ci];
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                uint8_t note = 0, vel = 0, do_slide = 0;
+                if (pat == 0) {                 /* the opening bounce */
+                    if (p == 0u || p == 4u || p == 8u || p == 12u) {
+                        note = root; vel = p == 0u ? 112u : 100u;
+                    } else if (p == 2u || p == 10u) {
+                        note = (uint8_t)(root + 12u); vel = 84u;
+                    } else if (p == 6u || p == 14u) {
+                        note = fifth; vel = 92u;
+                    }
+                    if (p == 14u) do_slide = 1;
+                } else if (pat == 1) {          /* root / fifth / octave answer */
+                    if (p == 0u || p == 8u) { note = root; vel = p == 0u ? 112u : 100u; }
+                    else if (p == 4u || p == 12u) { note = fifth; vel = 94u; }
+                    else if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                        note = (uint8_t)(root + 12u); vel = 84u;
+                    }
+                    if (p == 14u) do_slide = 1;
+                } else if (pat == 2) {          /* long quarter-note pulse */
+                    if ((p & 3u) == 0u) { note = root; vel = p == 0u ? 112u : 102u; }
+                    else if (p == 14u) { note = fifth; vel = 86u; do_slide = 1; }
+                } else if (pat == 3) {          /* eight-step walk */
+                    if (p == 0u || p == 6u || p == 8u) { note = root; vel = p == 0u ? 112u : 98u; }
+                    else if (p == 2u || p == 10u) { note = (uint8_t)(root + 12u); vel = 86u; }
+                    else if (p == 4u || p == 12u) { note = fifth; vel = 94u; }
+                    else if (p == 14u) { note = (uint8_t)(root + 12u); vel = 86u; do_slide = 1; }
+                } else if (pat == 4) {          /* offbeat syncopation */
+                    if (p == 0u || p == 6u) { note = root; vel = p == 0u ? 112u : 98u; }
+                    else if (p == 3u || p == 11u) { note = (uint8_t)(root + 12u); vel = 86u; }
+                    else if (p == 8u) { note = root; vel = 100u; }
+                    else if (p == 14u) { note = fifth; vel = 92u; do_slide = 1; }
+                } else {                        /* pat == 5: dense peak bounce */
+                    if (p == 0u || p == 4u || p == 8u || p == 12u) {
+                        note = root; vel = p == 0u ? 112u : 98u;
+                    } else if (p == 2u || p == 10u) {
+                        note = (uint8_t)(root + 12u); vel = 86u;
+                    } else if (p == 6u || p == 14u) {
+                        note = fifth; vel = 94u;
+                    } else if (p == 3u || p == 11u) {
+                        note = (uint8_t)(root + 7u); vel = 64u;
+                    }
+                    if (p == 14u) do_slide = 1;
+                }
+                if (note) {
+                    ww_note1(b, i, note);
+                    ww_vel(b, i, vel);
+                    if (do_slide)
+                        ww_slide(b, i);
+                }
+            }
+        }
+    }
+
+    /* chords */
+    c->p[P_LEVEL] = 89; c->p[P_SGATE] = 40;
+    c->p[P_E4] = 72; c->p[P_E6] = 16;
+    c->p[P_CHOR] = 18; c->p[P_DLY] = 20; c->p[P_REV] = 22;
+    c->p[P_SSWING] = 30; c->p[P_SLEN] = 64;
+    if (mood == 0 && !pass) {
+        uint32_t i;
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            if (p == 2u || p == 6u || p == 10u || p == 14u) {
+                ww_note(c, i, WW_H_CH[prog[i / 16u]], 4);
+                ww_vel(c, i, (p == 2u || p == 10u) ? 104u : 88u);
+            }
+        }
+        ww_nacc(c, 2);
+        ww_nacc(c, 10);
+        return;
+    }
+    if (mood == 1) { c->p[P_LEVEL] = 91; c->p[P_SGATE] = 38; c->p[P_E4] = 72; }
+    else if (mood == 2) { c->p[P_LEVEL] = 84; c->p[P_SGATE] = 70; c->p[P_E4] = 60; c->p[P_REV] = 26; }
+    else if (mood == 3) { c->p[P_LEVEL] = 92; c->p[P_SGATE] = 32; c->p[P_E4] = 76; }
+    else if (mood == 4) { c->p[P_LEVEL] = 95; c->p[P_SGATE] = 30; c->p[P_E4] = 78; }
+    else if (mood == 5) { c->p[P_LEVEL] = 86; c->p[P_SGATE] = 74; c->p[P_E4] = 62;
+                          c->p[P_CHOR] = 22; c->p[P_DLY] = 24; }
+    else if (mood == 6) { c->p[P_LEVEL] = 90; c->p[P_SGATE] = 36; c->p[P_E4] = 72; }
+    else if (mood == 7) { c->p[P_LEVEL] = 92; c->p[P_SGATE] = 34; c->p[P_E4] = 76; }
+    else { c->p[P_LEVEL] = 90; c->p[P_SGATE] = 38; c->p[P_E4] = 72; }
+    {
+        uint8_t rh = HCH[pass][mood];
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            for (k = 0; k < 8u && HRHY[rh][k] != 0xFFu; k++) {
+                uint32_t p = HRHY[rh][k], i = o + p;
+                ww_note(c, i, WW_H_CH[prog[blk]], 4);
+                ww_vel(c, i, (k == 0u || p == 10u) ? 104u : 88u);
+                if (p == 2u || p == 10u)
+                    ww_nacc(c, i);
+            }
+        }
+    }
+}
+
+/* ----------------------------------------------------------------- BOSSA --- */
+static const uint8_t WW_B_CH[8][3] = {
+    {64,67,71},   /* Am7 */
+    {60,66,69},   /* D7  */
+    {60,65,69},   /* Dm7 */
+    {59,62,65},   /* G7  */
+    {59,64,67},   /* Cmaj7 */
+    {60,64,69},   /* Fmaj7 */
+    {62,65,69},   /* Bm7b5 */
+    {59,62,68}    /* E7 */
+};
+static const uint8_t WW_B_ROOT[8]  = {45,50,50,43,48,41,47,40};
+static const uint8_t WW_B_FIFTH[8] = {52,57,57,50,55,48,54,47};
+
+static void ww_arr_bossa(uint8_t mood, uint8_t pass)
+{
+    track_t *d = &trk[0], *b = &trk[1], *c = &trk[2];
+    static const uint8_t BP[2][8][8] = {
+        { {0,1,2,3,4,5,6,7}, {0,1,2,3,4,5,2,3}, {4,0,2,3,4,5,2,3}, {0,1,2,3,0,1,2,3},
+          {0,1,2,3,4,5,6,7}, {5,4,2,3,5,4,2,3}, {0,1,2,3,4,5,2,3}, {0,1,2,3,4,5,6,7} },
+        { {4,0,2,3,4,5,2,3}, {0,2,3,4,5,2,3,0}, {5,4,2,3,0,1,2,3}, {0,1,2,3,4,5,2,3},
+          {0,1,2,3,5,4,2,3}, {5,4,2,3,5,4,2,3}, {0,1,2,3,4,5,2,3}, {0,1,2,3,4,5,6,7} }
+    };
+    static const uint8_t BCP[6][8] = {
+        {0,3,6,10,12,0xFF,0,0},
+        {0,2,5,8,10,13,0xFF,0},
+        {0,6,10,12,0xFF,0,0,0},
+        {0,2,4,7,10,12,14,0xFF},
+        {0,3,8,10,13,0xFF,0,0},
+        {0,4,7,10,12,14,0xFF,0}
+    };
+    static const uint8_t BCH[2][8] = {
+        {0,1,4,3,5,2,1,1},
+        {1,4,4,4,3,4,1,0}
+    };
+    static const uint8_t BB[2][8] = {
+        {0,1,2,3,1,2,0,3},
+        {1,3,2,1,1,3,1,1}
+    };
+    static const uint8_t BV[5] = {104,60,92,76,56};
+    static const int8_t BN[5] = {2,1,2,1,2};
+    const uint8_t *prog = BP[pass][mood];
+    uint8_t blk, k;
+    uint32_t i;
+
+    d->p[P_SLEN] = 64;
+    b->p[P_SLEN] = 64;
+    c->p[P_SLEN] = 64;
+    d->p[P_LEVEL] = 122;
+    d->p[P_LN0] = 76; d->p[P_LN1] = 44; d->p[P_LN2] = 0;
+    d->p[P_LN3] = 26; d->p[P_LN4] = 0;  d->p[P_LN5] = 0;
+    d->p[P_LN6] = 52; d->p[P_LN7] = 0;
+    d->p[P_E1] = 68; d->p[P_E2] = 56; d->p[P_E3] = 46;
+    d->p[P_E4] = 44; d->p[P_E5] = 88; d->p[P_REV] = 22;
+
+    /* drums */
+    if (mood == 0 && !pass) {
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            if (p == 0u || p == 8u)
+                ww_addhit(d, i, WW_T_KICK);
+            if (p == 14u)
+                ww_addhit(d, i, WW_T_KICK);
+            if ((p & 1u) == 0u) {
+                ww_addhit(d, i, WW_T_SNARE);
+                ww_addhit(d, i, WW_T_HAT);
+            }
+            if (p == 4u || p == 12u)
+                ww_acc(d, i, WW_T_SNARE);
+            if (p == 0u || p == 3u || p == 6u || p == 10u || p == 12u) {
+                ww_addhit(d, i, WW_T_RIM);
+                ww_acc(d, i, WW_T_RIM);
+            }
+            ww_vel(d, i, (p == 0u || p == 8u) ? 78u : p == 14u ? 58u :
+                       (p == 4u || p == 12u) ? 40u : 28u);
+        }
+    } else if (mood == 2 || mood == 5) {
+        if (mood == 2) { d->p[P_LN3] = 18; d->p[P_LN0] = 68; d->p[P_LN6] = 44; }
+        else { d->p[P_LEVEL] = 116; d->p[P_LN0] = 64; d->p[P_LN3] = 20; d->p[P_LN6] = 44; }
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                i = o + p;
+                if (p == 0u || p == 8u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u) {
+                    ww_addhit(d, i, WW_T_SNARE);
+                    ww_addhit(d, i, WW_T_HAT);
+                }
+                if (p == 0u || p == 3u || p == 6u || p == 10u || p == 12u) {
+                    ww_addhit(d, i, WW_T_RIM);
+                    ww_acc(d, i, WW_T_RIM);
+                }
+                ww_vel(d, i, (p == 0u || p == 8u) ? 72u :
+                           (p == 4u || p == 12u) ? 36u : 26u);
+            }
+        }
+    } else {
+        if (mood == 4 || mood == 7) d->p[P_LEVEL] = 124;
+        if (mood == 3) d->p[P_LN3] = 30;
+        if (mood == 6) { d->p[P_LEVEL] = 118; d->p[P_LN3] = 22; }
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                i = o + p;
+                if (p == 0u || p == 8u || p == 14u ||
+                    (mood == 4 && (p == 6u || p == 11u)) ||
+                    (mood == 7 && p == 11u))
+                    ww_addhit(d, i, WW_T_KICK);
+                if ((p & 1u) == 0u) {
+                    ww_addhit(d, i, WW_T_SNARE);
+                    ww_addhit(d, i, WW_T_HAT);
+                }
+                if (mood != 6 && (p & 1u) != 0u && p != 15u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 0u || p == 3u || p == 6u || p == 10u || p == 12u ||
+                    (mood == 1 && p == 15u) ||
+                    (mood == 3 && blk >= 2u && (p == 7u || p == 15u)) ||
+                    (mood == 4 && (p == 2u || p == 7u || p == 15u)) ||
+                    (mood == 7 && (p == 7u || p == 15u))) {
+                    ww_addhit(d, i, WW_T_RIM);
+                    ww_acc(d, i, WW_T_RIM);
+                }
+                if (p == 4u || p == 12u)
+                    ww_acc(d, i, WW_T_SNARE);
+                if (p == 0u || p == 8u)
+                    ww_acc(d, i, WW_T_KICK);
+                if (mood == 6)
+                    ww_vel(d, i, (p == 0u || p == 8u) ? 74u :
+                               (p == 4u || p == 12u) ? 38u : 26u);
+                else
+                    ww_vel(d, i, (p == 0u || p == 8u) ? 80u : p == 14u ? 58u :
+                               (p == 4u || p == 12u) ? 40u :
+                               (p & 1u) ? 26u : 30u);
+            }
+        }
+    }
+    /* soft two-step pick-up into the next section */
+    ww_addhit(d, 62u, WW_T_RIM | WW_T_SNARE);
+    ww_acc(d, 62u, WW_T_RIM);
+    ww_vel(d, 62u, 58u);
+    ww_addhit(d, 63u, WW_T_RIM | WW_T_SNARE);
+    ww_vel(d, 63u, 44u);
+
+    /* bass */
+    {
+        uint8_t pat = BB[pass][mood];
+        static const int16_t BLEV[8] = {118,118,114,118,120,112,114,120};
+        static const int16_t BEC[8] = {46,48,44,54,58,42,46,54};
+        b->p[P_LEVEL] = BLEV[mood];
+        b->p[P_E4] = BEC[mood];
+        b->p[P_E0] = 2; b->p[P_E1] = 0; b->p[P_E2] = 40; b->p[P_E3] = 8;
+        b->p[P_E5] = 18; b->p[P_E6] = 4; b->p[P_E7] = 64;
+        b->p[P_ATK] = 3; b->p[P_DEC] = 58; b->p[P_SUS] = 60; b->p[P_REL] = 64;
+        b->p[P_SGATE] = 82; b->p[P_REV] = 14; b->p[P_SQNT] = 0;
+        if (mood == 0 && !pass) {
+            for (i = 0; i < 64u; i++) {
+                uint32_t blk8 = i / 8u, pos = i % 8u;
+                uint8_t ci = prog[blk8];
+                if (pos == 0u) {
+                    ww_note1(b, i, WW_B_ROOT[ci]);
+                    ww_vel(b, i, blk8 == 0u || blk8 == 4u ? 100u : 92u);
+                    step_set_nudge(&b->step[i], 1);
+                } else if (pos == 4u) {
+                    ww_note1(b, i, WW_B_FIFTH[ci]);
+                    ww_vel(b, i, 74u);
+                } else if (pos == 6u) {
+                    ww_note1(b, i, (uint8_t)(WW_B_ROOT[ci] + 12u));
+                    ww_vel(b, i, 62u);
+                }
+            }
+        } else {
+            for (i = 0; i < 64u; i++) {
+                uint32_t blk8 = i / 8u, pos = i % 8u;
+                uint8_t ci = prog[blk8], root = WW_B_ROOT[ci], fifth = WW_B_FIFTH[ci];
+                uint8_t note = 0, vel = 0;
+                if (pat == 1) {                 /* walking answer */
+                    if (pos == 0u) { note = root; vel = 100u; }
+                    else if (pos == 4u) { note = fifth; vel = 76u; }
+                    else if (pos == 6u) { note = (uint8_t)(root + 12u); vel = 64u; }
+                    else if (pos == 7u) { note = fifth; vel = 58u; }
+                } else if (pat == 2) {          /* long round notes */
+                    if (pos == 0u) { note = root; vel = 100u; }
+                    else if (pos == 4u) { note = fifth; vel = 70u; }
+                } else {                        /* pat == 3: syncopated */
+                    if (pos == 0u) { note = root; vel = 100u; }
+                    else if (pos == 2u) { note = fifth; vel = 68u; }
+                    else if (pos == 5u) { note = (uint8_t)(root + 12u); vel = 66u; }
+                    else if (pos == 7u) { note = fifth; vel = 60u; }
+                }
+                if (note) {
+                    ww_note1(b, i, note);
+                    ww_vel(b, i, vel);
+                    if (pos == 0u)
+                        step_set_nudge(&b->step[i], 1);
+                }
+            }
+        }
+    }
+
+    /* guitar comping */
+    c->p[P_LEVEL] = 98; c->p[P_SGATE] = 84;
+    c->p[P_CHOR] = 0; c->p[P_DLY] = 10; c->p[P_REV] = 28;
+    c->p[P_E1] = 46; c->p[P_E2] = 50; c->p[P_E3] = 96;
+    c->p[P_E4] = 44; c->p[P_E5] = 100;
+    c->p[P_REL] = 88; c->p[P_ATK] = 34;
+    c->p[P_SQNT] = 0; c->p[P_SLEN] = 64;
+    if (mood == 0 && !pass) {
+        static const uint8_t STAB[5] = {0,3,6,10,12};
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            for (k = 0; k < 5u; k++)
+                if (STAB[k] == p) {
+                    uint8_t ci = prog[i / 8u];
+                    ww_note(c, i, WW_B_CH[ci], 3);
+                    ww_vel(c, i, BV[k]);
+                    step_set_nudge(&c->step[i], BN[k]);
+                }
+        }
+        ww_nacc(c, 0);
+        return;
+    }
+    if (mood == 1) { c->p[P_LEVEL] = 100; c->p[P_E2] = 52; }
+    else if (mood == 2) { c->p[P_LEVEL] = 92; c->p[P_REV] = 32; c->p[P_E2] = 48; }
+    else if (mood == 3) { c->p[P_LEVEL] = 102; c->p[P_REV] = 26; c->p[P_E2] = 54; }
+    else if (mood == 4) { c->p[P_LEVEL] = 104; c->p[P_REV] = 24; c->p[P_E2] = 56; c->p[P_SGATE] = 80; }
+    else if (mood == 5) { c->p[P_LEVEL] = 90; c->p[P_REV] = 34; c->p[P_SGATE] = 96;
+                          c->p[P_E2] = 46; c->p[P_E3] = 104; }
+    else if (mood == 6) { c->p[P_LEVEL] = 98; c->p[P_REV] = 30; c->p[P_E2] = 52;
+                          c->p[P_SGATE] = 76; c->p[P_REL] = 78; }
+    else if (mood == 7) { c->p[P_LEVEL] = 100; c->p[P_REV] = 26; c->p[P_E2] = 54;
+                          c->p[P_SGATE] = 76; c->p[P_REL] = 82; }
+    else { c->p[P_LEVEL] = 100; c->p[P_E2] = 52; }
+    {
+        uint8_t rh = BCH[pass][mood];
+        uint8_t melodic = (uint8_t)(mood == 6u);
+        for (i = 0; i < 64u; i++) {
+            uint32_t p = i % 16u;
+            uint8_t ci = prog[i / 8u];
+            int hit = 0;
+            for (k = 0; k < 8u && BCP[rh][k] != 0xFFu; k++)
+                if (BCP[rh][k] == p)
+                    hit = (int)k;
+            if (hit) {
+                ww_note(c, i, WW_B_CH[ci], melodic ? 2u : 3u);
+                ww_vel(c, i, BV[hit / 2u % 5u]);
+                step_set_nudge(&c->step[i], BN[hit / 2u % 5u]);
+            }
+            if (melodic) {
+                uint8_t nn = 0;
+                if (p == 2u || p == 5u)
+                    nn = (uint8_t)(WW_B_CH[ci][p == 2u ? 1 : 2] + 12u);
+                else if (p == 9u || p == 14u)
+                    nn = (uint8_t)(WW_B_CH[ci][p == 9u ? 1 : 2] + 12u);
+                if (nn) {
+                    ww_note1(c, i, nn);
+                    ww_vel(c, i, p == 5u || p == 14u ? 76u : 86u);
+                    step_set_nudge(&c->step[i], p == 9u ? 1 : 2);
+                }
+            }
+        }
+        if (mood == 4 || mood == 7)
+            ww_nacc(c, 0);
+    }
+}
+
+/* ------------------------------------------------------------------ ROCK --- */
+static void ww_rock_base_bar(track_t *d, uint32_t o)
+{
+    uint32_t p;
+    ww_addhit(d, o + 0u, WW_T_KICK);
+    ww_addhit(d, o + 6u, WW_T_KICK);
+    ww_addhit(d, o + 8u, WW_T_KICK);
+    ww_addhit(d, o + 11u, WW_T_KICK);
+    ww_acc(d, o + 0u, WW_T_KICK);
+    ww_acc(d, o + 8u, WW_T_KICK);
+    ww_addhit(d, o + 4u, WW_T_SNARE);
+    ww_addhit(d, o + 12u, WW_T_SNARE);
+    ww_acc(d, o + 4u, WW_T_SNARE);
+    ww_acc(d, o + 12u, WW_T_SNARE);
+    for (p = 0; p < 16u; p += 2u)
+        ww_addhit(d, o + p, WW_T_HAT);
+    ww_acc(d, o + 2u, WW_T_HAT);
+    ww_acc(d, o + 6u, WW_T_HAT);
+    ww_acc(d, o + 10u, WW_T_HAT);
+    ww_acc(d, o + 14u, WW_T_HAT);
+    ww_addhit(d, o + 0u, WW_T_OHAT);
+    ww_acc(d, o + 0u, WW_T_OHAT);
+    ww_addhit(d, o + 14u, WW_T_OHAT);
+    ww_addhit(d, o + 13u, WW_T_TOM);
+    ww_addhit(d, o + 15u, WW_T_SNARE | WW_T_TOM);
+}
+
+static void ww_arr_rock(uint8_t mood, uint8_t pass)
+{
+    track_t *d = &trk[0], *b = &trk[1], *c = &trk[2];
+    static const uint8_t RM[2][8][4] = {   /* one power-chord root per 4/4 bar */
+        { {45,43,50,45}, {45,43,48,45}, {45,45,41,43}, {45,45,45,45},
+          {45,43,50,48}, {48,43,45,45}, {50,48,43,45}, {45,41,43,45} },
+        { {45,43,48,43}, {45,48,50,43}, {45,43,41,45}, {45,45,43,45},
+          {45,48,50,43}, {48,45,43,45}, {50,45,43,48}, {45,43,41,45} }
+    };
+    static const uint16_t RMASK[2][8] = {
+        {  (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<7)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<15),
+           (1u<<0)|(1u<<4)|(1u<<8)|(1u<<12)|(1u<<14),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<5)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<13)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<4)|(1u<<8)|(1u<<12)|(1u<<14),
+           (1u<<0)|(1u<<3)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<11)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<13)|(1u<<14)|(1u<<15) },        {  (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<5)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<13)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<4)|(1u<<8)|(1u<<12)|(1u<<14),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<11)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<4)|(1u<<8)|(1u<<12)|(1u<<14),
+           (1u<<0)|(1u<<3)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<14)|(1u<<15),
+           (1u<<0)|(1u<<2)|(1u<<4)|(1u<<6)|(1u<<8)|(1u<<10)|(1u<<12)|(1u<<13)|(1u<<14)|(1u<<15) }
+    };
+    static const int16_t RBLEV[8]  = {91,95,94,92,96,88,95,96};
+    static const int16_t RBCUT[8]  = {58,64,62,66,70,54,66,68};
+    static const int16_t RBGATE[8] = {52,52,104,52,52,104,52,52};
+    static const int16_t RCLEV[8]  = {84,86,88,82,90,84,86,90};
+    static const int16_t RCGATE[8] = {108,100,116,104,96,122,102,96};
+    static const int16_t RCDRV[8]  = {120,120,120,120,120,70,120,120};
+    static const int16_t RCCUT[8]  = {76,78,74,76,80,82,78,80};
+    static const int16_t RCDIST[8] = {30,32,34,26,36,10,32,36};
+    static const uint8_t BBASS[2][8] = {
+        {0,2,3,1,2,3,2,2},
+        {2,2,3,1,2,3,2,1}
+    };
+    uint8_t blk, p, slot;
+
+    d->p[P_SLEN] = 64;
+    b->p[P_SLEN] = 64;
+    c->p[P_SLEN] = 64;
+    d->p[P_SDIV] = 2;               /* ROCK is on a true 1/16 grid: 16 steps = one rock bar */
+    b->p[P_SDIV] = 2;
+    c->p[P_SDIV] = 2;
+    d->p[P_LEVEL] = 91;
+    d->p[P_LN0] = 127; d->p[P_LN1] = 118; d->p[P_LN2] = 0;
+    d->p[P_LN3] = 46;  d->p[P_LN4] = 86;  d->p[P_LN5] = 104;
+    d->p[P_LN6] = 0;   d->p[P_LN7] = 0;
+    if (mood == 3u || mood == 4u || mood == 7u)
+        d->p[P_LN4] = 112;             /* louder open-hat crashes on the big hits */
+    else if (mood == 1u || mood == 2u || mood == 6u)
+        d->p[P_LN4] = 100;
+
+    /* drums */
+    if (mood == 0 && !pass) {
+        for (blk = 0; blk < 4u; blk++)
+            ww_rock_base_bar(d, (uint32_t)blk * 16u);
+    } else if (mood == 0) {           /* pass 1: groovier fill on the turnaround */
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            ww_rock_base_bar(d, o);
+            if (blk == 3u) {
+                ww_addhit(d, o + 12u, WW_T_SNARE);
+                ww_addhit(d, o + 14u, WW_T_TOM | WW_T_KICK);
+                ww_addhit(d, o + 8u, WW_T_OHAT);
+            }
+        }
+    } else if (mood == 1) {
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            ww_rock_base_bar(d, o);
+            ww_addhit(d, o + 14u, WW_T_KICK);
+            ww_addhit(d, o + 12u, WW_T_TOM);
+            ww_addhit(d, o + 13u, WW_T_TOM);
+            ww_addhit(d, o + 14u, WW_T_TOM);
+            ww_addhit(d, o + 15u, WW_T_SNARE);
+            if (pass && blk == 2u)
+                for (p = 13u; p < 16u; p++)
+                    ww_addhit(d, o + p, WW_T_TOM);
+        }
+    } else if (mood == 2) {
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if (p == 0u || p == 6u || p == 11u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if (p == 8u)
+                    ww_addhit(d, i, WW_T_SNARE);
+                if ((p & 1u) == 0u)
+                    ww_addhit(d, i, WW_T_HAT);
+                if (p == 0u || p == 12u)
+                    ww_addhit(d, i, WW_T_OHAT);
+                if (p == 14u || p == 15u)
+                    ww_addhit(d, i, WW_T_TOM);
+                if (p == 0u) ww_acc(d, i, WW_T_KICK);
+                if (p == 8u) ww_acc(d, i, WW_T_SNARE);
+                if (p == 2u || p == 6u || p == 10u || p == 14u)
+                    ww_acc(d, i, WW_T_HAT);
+            }
+        }
+    } else if (mood == 3) {           /* build: lighter drums under a steady muted chord pulse */
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            if (blk == 0u) {
+                ww_addhit(d, o + 0u, WW_T_KICK);
+                ww_addhit(d, o + 8u, WW_T_KICK);
+                for (p = 0; p < 16u; p += 2u)
+                    ww_addhit(d, o + p, WW_T_HAT);
+                ww_addhit(d, o + 0u, WW_T_OHAT);
+                ww_acc(d, o + 0u, WW_T_KICK | WW_T_OHAT);
+                ww_acc(d, o + 8u, WW_T_KICK);
+                continue;
+            }
+            if (blk == 1u) {
+                for (p = 0; p < 16u; p += 4u)
+                    ww_addhit(d, o + p, WW_T_KICK);
+                ww_addhit(d, o + 4u, WW_T_SNARE);
+                ww_addhit(d, o + 12u, WW_T_SNARE);
+                for (p = 0; p < 16u; p += 2u)
+                    ww_addhit(d, o + p, WW_T_HAT);
+                ww_addhit(d, o + 0u, WW_T_OHAT);
+                ww_acc(d, o + 4u, WW_T_SNARE);
+                ww_acc(d, o + 12u, WW_T_SNARE);
+                continue;
+            }
+            ww_rock_base_bar(d, o);
+            if (blk == 2u) {
+                ww_addhit(d, o + 13u, WW_T_TOM);
+                ww_addhit(d, o + 14u, WW_T_TOM);
+                ww_addhit(d, o + 15u, WW_T_TOM | WW_T_SNARE);
+            } else {
+                ww_addhit(d, o + 0u, WW_T_OHAT);
+                ww_acc(d, o + 0u, WW_T_OHAT);
+                for (p = 12u; p < 16u; p++)
+                    ww_addhit(d, o + p, WW_T_SNARE);
+                for (p = 13u; p < 16u; p++)
+                    ww_addhit(d, o + p, WW_T_TOM);
+                ww_addhit(d, o + 14u, WW_T_KICK);
+            }
+        }
+    } else if (mood == 4) {
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if (p == 0u || p == 6u || p == 8u || p == 11u || p == 14u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if (p == 4u || p == 12u) ww_addhit(d, i, WW_T_SNARE);
+                if ((p & 1u) == 0u) ww_addhit(d, i, WW_T_HAT);
+                if (p == 0u || p == 8u || p == 14u) ww_addhit(d, i, WW_T_OHAT);
+                if (p == 0u) ww_acc(d, i, WW_T_OHAT);
+                if (p == 8u) ww_acc(d, i, WW_T_OHAT);
+                if (p == 0u || p == 8u) ww_acc(d, i, WW_T_KICK);
+                if (p == 4u || p == 12u) ww_acc(d, i, WW_T_SNARE);
+                if (p == 2u || p == 6u || p == 10u || p == 14u) ww_acc(d, i, WW_T_HAT);
+                if ((blk == 1u || blk == 3u) && (p == 13u || p == 14u))
+                    ww_addhit(d, i, WW_T_TOM);
+                if (blk == 3u && p == 15u)
+                    ww_addhit(d, i, WW_T_SNARE | WW_T_TOM);
+            }
+        }
+    } else if (mood == 5) {
+        d->p[P_LEVEL] = 80;
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if (p == 0u || p == 8u) ww_addhit(d, i, WW_T_KICK);
+                if (p == 4u || p == 12u) ww_addhit(d, i, WW_T_SNARE);
+                if ((p & 1u) == 0u) ww_addhit(d, i, WW_T_HAT);
+                if (p == 0u) ww_addhit(d, i, WW_T_OHAT);
+                if (p == 4u || p == 12u) ww_acc(d, i, WW_T_SNARE);
+                if (p == 0u || p == 8u) ww_acc(d, i, WW_T_KICK);
+                if (blk == 3u && (p == 14u || p == 15u))
+                    ww_addhit(d, i, WW_T_TOM);
+                ww_vel(d, i, 88u);
+            }
+        }
+    } else if (mood == 6) {
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u, p;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if (p == 0u || p == 3u || p == 6u || p == 8u || p == 11u || p == 14u)
+                    ww_addhit(d, i, WW_T_KICK);
+                if (p == 4u || p == 12u) ww_addhit(d, i, WW_T_SNARE);
+                if ((p & 1u) == 0u) ww_addhit(d, i, WW_T_HAT);
+                if (p == 0u || p == 8u || p == 14u) ww_addhit(d, i, WW_T_OHAT);
+                if (p == 0u) ww_acc(d, i, WW_T_OHAT);
+                if (p == 8u) ww_acc(d, i, WW_T_OHAT);
+                if (p == 0u || p == 8u) ww_acc(d, i, WW_T_KICK);
+                if (p == 4u || p == 12u) ww_acc(d, i, WW_T_SNARE);
+                if (p == 2u || p == 6u || p == 10u || p == 14u) ww_acc(d, i, WW_T_HAT);
+                if (blk == 3u && (p == 13u || p == 14u || p == 15u))
+                    ww_addhit(d, i, WW_T_TOM);
+            }
+        }
+    } else {                            /* mood 7: the biggest fills */
+        for (blk = 0; blk < 4u; blk++) {
+            uint32_t o = (uint32_t)blk * 16u;
+            ww_rock_base_bar(d, o);
+            ww_addhit(d, o + 8u, WW_T_OHAT);
+            ww_acc(d, o + 8u, WW_T_OHAT);
+            if (blk == 1u || blk == 2u) {
+                ww_addhit(d, o + 13u, WW_T_TOM);
+                ww_addhit(d, o + 14u, WW_T_TOM);
+            }
+            if (blk == 3u) {
+                ww_addhit(d, o + 12u, WW_T_SNARE);
+                ww_addhit(d, o + 13u, WW_T_TOM);
+                ww_addhit(d, o + 14u, WW_T_TOM | WW_T_KICK);
+                ww_addhit(d, o + 15u, WW_T_SNARE);
+            }
+        }
+    }
+
+    /* bass */
+    {
+        uint8_t pat = BBASS[pass][mood];
+        b->p[P_LEVEL] = RBLEV[mood];
+        b->p[P_E4] = RBCUT[mood];
+        b->p[P_E5] = 16; b->p[P_E6] = 24;
+        b->p[P_DIST] = 20; b->p[P_SGATE] = RBGATE[mood];
+        for (blk = 0; blk < 4u; blk++) {
+            uint8_t root = RM[pass][mood][blk];
+            uint32_t o = (uint32_t)blk * 16u;
+            for (slot = 0; slot < 4u; slot++) {
+                uint32_t s0 = o + (uint32_t)slot * 4u;
+                if (pat == 0) {
+                    ww_note1(b, s0, root); ww_vel(b, s0, 116u);
+                    ww_note1(b, s0 + 2u, root); ww_vel(b, s0 + 2u, 92u);
+                } else if (pat == 1) {
+                    ww_note1(b, s0, root); ww_vel(b, s0, 114u);
+                    ww_note1(b, s0 + 2u, (uint8_t)(root + 12u)); ww_vel(b, s0 + 2u, 94u);
+                } else if (pat == 2) {
+                    ww_note1(b, s0, root); ww_vel(b, s0, 116u);
+                    ww_note1(b, s0 + 2u, (uint8_t)(root + 7u)); ww_vel(b, s0 + 2u, 92u);
+                } else {                        /* long sustain */
+                    ww_note1(b, s0, root); ww_vel(b, s0, 112u);
+                }
+            }
+            ww_nacc(b, o + 0u);
+            ww_nacc(b, o + 8u);
+        }
+    }
+
+    /* power chords: bright saws, fast pick and a crunchy mid, not a droning synth */
+    c->p[P_LEVEL] = RCLEV[mood];
+    c->p[P_SGATE] = RCGATE[mood];
+    c->p[P_E0] = 0;                          /* SAW */
+    c->p[P_E1] = 2;                          /* tight: no chorus-y saw smear */
+    c->p[P_E2] = 64;                         /* equal mix: thick power chord */
+    c->p[P_E4] = RCCUT[mood];
+    c->p[P_E5] = 12;                         /* cab midrange, not fizzy resonance */
+    c->p[P_E6] = RCDRV[mood];
+    c->p[P_DIST] = RCDIST[mood];
+    c->p[P_E7] = 64;
+    c->p[P_E3] = 16;                         /* a little pick noise on the attack */
+    c->p[P_ATK] = 4;                         /* immediate pick attack */
+    c->p[P_DEC] = 60;                        /* 78 ms pick sag */
+    c->p[P_SUS] = 46;                        /* body with a natural taper */
+    c->p[P_REL] = (mood == 5) ? 84 : 74;     /* 214 ms ring-out */
+    c->p[P_ITYPE] = (mood == 5) ? 1 : 2;     /* SOFT for clean, HARD clip for crunch */
+    c->p[P_IA] = (mood == 5) ? 16 : 52;      /* drive */
+    c->p[P_IB] = (mood == 5) ? 84 : 76;      /* speaker-cab roll-off, upper-mid bite */
+    c->p[P_IC] = 106; c->p[P_IMIX] = (mood == 5) ? 80 : 116;   /* -3 dB */
+    c->p[P_CHOR] = 0;
+    c->p[P_DLY] = (mood == 5) ? 12 : 0;
+    c->p[P_REV] = (mood == 5) ? 20 : 0;
+    {
+        uint16_t mask = RMASK[pass][mood];
+        for (blk = 0; blk < 4u; blk++) {
+            uint8_t root = RM[pass][mood][blk];
+            uint32_t o = (uint32_t)blk * 16u;
+            for (p = 0; p < 16u; p++) {
+                uint32_t i = o + p;
+                if (!((mask >> p) & 1u))
+                    continue;
+                ww_power(c, i, (uint8_t)(root + 12u));   /* guitar register, clear of the bass */
+                ww_vel(c, i, (p == 0u || p == 8u) ? 112u : 84u);
+                if (p == 0u || p == 8u)
+                    ww_nacc(c, i);
+            }
+        }
+    }
+}
+
+static void ww_arrange(uint8_t pack, uint8_t sect)
+{
+    /* small per-section level trims keep the evolved moods in the same loudness band */
+    static const int8_t TRIM[WW_NPACK][WW_EVO_SECTIONS] = {
+        { 0, 0, 0, 0, 0, 5, 0, 0,  0, 0, 0, 0, 0, 5, 0, 0 },
+        { 0, 0, 4, 0, 0, 4, 0, 0,  0, 0, 3, 0, 0, 3, 0, 0 },
+        { 0,-2, 6,-4,-6, 9, 0,-6, -1,-2, 7,-3,-6, 3, 0,-5 },
+        {-1,-3,-2,-1,-3,10,-3,-3, -1,-4,-2,-1,-3, 8,-3,-3 }
+    };
+    uint8_t mood = (uint8_t)(sect & 7u), pass = (uint8_t)(sect >> 3);
+    uint8_t i;
+    for (i = 0; i < 3u; i++)
+        ww_clear_steps(&trk[i]);
+    if (pack == 0)
+        ww_arr_techno(mood, pass);
+    else if (pack == 1)
+        ww_arr_house(mood, pass);
+    else if (pack == 2)
+        ww_arr_bossa(mood, pass);
+    else
+        ww_arr_rock(mood, pass);
+    if (sect < WW_EVO_SECTIONS) {
+        int32_t trim = TRIM[pack % WW_NPACK][sect];
+        if (trim) {
+            for (i = 0; i < 3u; i++) {
+                int32_t v = trk[i].p[P_LEVEL] + trim;
+                if (v < 0) v = 0;
+                if (v > 127) v = 127;
+                trk[i].p[P_LEVEL] = (int16_t)v;
+            }
+        }
+    }
+}
+
+static void ww_evo_lock(void)
+{
+#ifndef WILLWARE_NO_UI
+    fm1_irq_off();
+#endif
+}
+
+static void ww_evo_unlock(void)
+{
+#ifndef WILLWARE_NO_UI
+    fm1_irq_on();
+#endif
+}
+
+static void ww_evolve_apply(uint8_t sect)
+{
+    ww_evo_sect = (uint8_t)(sect % WW_EVO_SECTIONS);
+    ww_evo_lock();
+    ww_arrange(ww_pack, ww_evo_sect);
+    ww_evo_unlock();
+}
+
+static void ww_evolve_poll(void)
+{
+    uint32_t len;
+    uint16_t idx;
+    if (!song.playing) {
+        if (ww_evo_playing) {
+            ww_evo_playing = 0;
+            ww_evo_have = 0;
+            if (ww_evo_sect)
+                ww_evolve_apply(0);
+        }
+        ww_evo_have = 0;
+        return;
+    }
+    if (!ww_evo_playing) {
+        ww_evo_playing = 1;
+        ww_evo_have = 0;
+        if (ww_evo_sect)
+            ww_evolve_apply(0);
+    }
+    len = trk[0].p[P_SLEN] > 0 ? (uint32_t)trk[0].p[P_SLEN] : 1u;
+    if (len < 2u)
+        return;
+    idx = trk[0].seq_idx;
+    if (!ww_evo_have) {
+        if (idx != (uint16_t)(len - 1u)) {
+            ww_evo_last = idx;
+            ww_evo_have = 1;
+        }
+        return;
+    }
+    if (idx != ww_evo_last) {
+        if (ww_evo_last == (uint16_t)(len - 1u) && idx == 0u)
+            ww_evolve_apply((uint8_t)((ww_evo_sect + 1u) % WW_EVO_SECTIONS));
+        ww_evo_last = idx;
+    }
+}
+
 static void ww_apply_pack(uint8_t pack)
 {
     track_t *d, *b, *c, *l;
     uint32_t i;
     ww_pack = (uint8_t)(pack % WW_NPACK);
+    ww_evo_sect = 0;
+    ww_evo_playing = 0;
+    ww_evo_have = 0;
+    ww_evo_last = 0;
 
     for (i = 0; i < NTRK; i++) {
         ww_clear_steps(&trk[i]);
@@ -279,35 +1603,11 @@ static void ww_apply_pack(uint8_t pack)
         d->p[P_LN0] = 127; d->p[P_LN1] = 90;  d->p[P_LN2] = 100;
         d->p[P_LN3] = 52;  d->p[P_LN4] = 82;  d->p[P_LN5] = 74;
         d->p[P_LN6] = 78;  d->p[P_LN7] = 90;
-        for (i = 0; i < 16u; i++)
-            ww_addhit(d, i, 0x8);                      /* rolling closed 16ths */
-        for (i = 0; i < 16u; i += 4)
-            ww_addhit(d, i, 0x1);                      /* four on the floor */
-        for (i = 2; i < 16u; i += 4) {
-            ww_addhit(d, i, 0x10);                     /* open hat offbeats */
-            ww_acc(d, i, 0x18);
-        }
-        ww_addhit(d, 4, 0x4); ww_addhit(d, 12, 0x4);   /* clap 2 & 4 */
-        ww_addhit(d, 7, 0x40); ww_addhit(d, 15, 0x40); /* rim pickups */
-        ww_acc(d, 4, 0x1); ww_acc(d, 12, 0x1);         /* kick lift */
         ww_sound(b, 0, 4 /* ACID */);                  /* 303 line */
         b->p[P_LEVEL] = 92; b->p[P_E4] = 58; b->p[P_E5] = 108;
         b->p[P_E6] = 44; b->p[P_SGATE] = 50; b->p[P_GLIDE] = 12; b->p[P_DIST] = 30;
-        {
-            static const uint8_t AC[16] = {45,45,57,45, 48,45,52,45,
-                                           45,45,57,45, 48,43,52,45};
-            for (i = 0; i < 16u; i++) {
-                ww_note1(b, i, AC[i]);
-                ww_vel(b, i, (i % 4u) == 0u ? 116u : 92u);
-                if (i == 2u || i == 7u || i == 15u)
-                    ww_slide(b, i);
-            }
-        }
         ww_sound(c, 0, 3 /* PWM STR */);               /* Am7 rave stab */
         c->p[P_LEVEL] = 62; c->p[P_SGATE] = 28; c->p[P_E4] = 82; c->p[P_E6] = 26;
-        ww_chord(c, 4, 60, 64, 67);  ww_chord(c, 12, 60, 64, 67);
-        ww_chord(c, 14, 57, 60, 64);
-        ww_nacc(c, 4); ww_nacc(c, 12);
     } else if (ww_pack == 1) {      /* HOUSE: four-floor, offbeat organ stabs, pumping bass */
         ww_sound(d, ENGI_DRUM, 2 /* TIGHT KIT */);
         d->p[P_LEVEL] = 109;
@@ -320,27 +1620,7 @@ static void ww_apply_pack(uint8_t pack)
         d->p[P_E4] = 80;    /* SNAP: click */
         d->p[P_E5] = 104;
         d->p[P_E7] = 12;    /* DRV: presence */
-        d->p[P_SLEN] = 64;
         d->p[P_SSWING] = 30;                           /* ~56 % 16th swing */
-        for (i = 0; i < 64u; i++) {
-            uint32_t p = i % 16u;
-            if (p % 4u == 0u)                          /* four on the floor */
-                ww_addhit(d, i, 0x1);
-            ww_addhit(d, i, 0x8);                      /* 16th shaker */
-            if (p == 2u || p == 6u || p == 10u || p == 14u) {
-                ww_addhit(d, i, 0x10);                 /* open hat offbeats */
-                ww_acc(d, i, 0x18);
-            }
-            if (p == 4u || p == 12u) {                 /* clap 2 & 4 */
-                ww_addhit(d, i, 0x4);
-                ww_acc(d, i, 0x4);
-            }
-            if (p == 7u || p == 15u)                   /* rim pickups */
-                ww_addhit(d, i, 0x40);
-            ww_vel(d, i, p % 4u == 0u ? 96u : (p == 2u || p == 6u || p == 10u || p == 14u) ? 76u :
-                       (p == 4u || p == 12u) ? 88u : 30u);
-        }
-
         ww_sound(b, 0, 2 /* SQR BASS */);
         b->p[P_LEVEL] = 109;
         b->p[P_E4] = 50;    /* CUT */
@@ -352,27 +1632,6 @@ static void ww_apply_pack(uint8_t pack)
         b->p[P_SGATE] = 34; b->p[P_SSWING] = 30;
         b->p[P_LSYNC] = 5; b->p[P_LTRIG] = 1;   /* 1/4 LFO, free: the kick pump */
         b->p[P_LPHASE] = 32; b->p[P_LD_AMP] = 34;
-        b->p[P_SLEN] = 64;
-        {
-            static const uint8_t ROOT[4] = {45,41,38,43};    /* A F D G */
-            static const uint8_t FIFTH[4] = {52,48,45,50};
-            for (i = 0; i < 64u; i++) {
-                uint32_t blk = i / 16u, p = i % 16u;
-                if (p == 0u || p == 4u || p == 8u || p == 12u) {
-                    ww_note1(b, i, ROOT[blk]);
-                    ww_vel(b, i, p == 0u ? 112u : 100u);
-                } else if (p == 2u || p == 10u) {
-                    ww_note1(b, i, (uint8_t)(ROOT[blk] + 12u));
-                    ww_vel(b, i, 84u);                       /* octave bounce */
-                } else if (p == 6u || p == 14u) {
-                    ww_note1(b, i, FIFTH[blk]);
-                    ww_vel(b, i, 92u);
-                }
-                if (p == 14u)
-                    ww_slide(b, i);                          /* into the next bar */
-            }
-        }
-
         ww_sound(c, 0, 3 /* PWM STR */);
         c->p[P_LEVEL] = 89;  /* warm stabs, level-matched */
         c->p[P_SGATE] = 40;  c->p[P_SSWING] = 30;
@@ -381,24 +1640,6 @@ static void ww_apply_pack(uint8_t pack)
         c->p[P_CHOR] = 18;   c->p[P_DLY] = 20; c->p[P_REV] = 22;
         c->p[P_LSYNC] = 5; c->p[P_LTRIG] = 1;   /* pump with the kick */
         c->p[P_LPHASE] = 32; c->p[P_LD_AMP] = 30;
-        c->p[P_SLEN] = 64;
-        {
-            /* rootless 9th / 13th voicings: Am9 | Fmaj9 | Dm9 | G13 */
-            static const uint8_t CH[4][4] = {
-                {60,64,67,71},   /* C E G B */
-                {57,60,64,67},   /* A C E G */
-                {53,57,60,64},   /* F A C E */
-                {59,62,65,69},   /* B D F A */
-            };
-            for (i = 0; i < 64u; i++) {
-                uint32_t p = i % 16u;
-                if (p == 2u || p == 6u || p == 10u || p == 14u) {
-                    ww_note(c, i, CH[i / 16u], 4);
-                    ww_vel(c, i, (p == 2u || p == 10u) ? 104u : 88u);
-                }
-            }
-            ww_nacc(c, 2); ww_nacc(c, 10);
-        }
     } else if (ww_pack == 2) {      /* BOSSA: brushes, 3-2 clave, nylon comping, upright bass */
         ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT: acoustic weight */);
         d->p[P_LEVEL] = 122;
@@ -411,27 +1652,6 @@ static void ww_apply_pack(uint8_t pack)
         d->p[P_E4] = 44;    /* SNAP: brushes, not sticks */
         d->p[P_E5] = 88;
         d->p[P_REV] = 22;
-        d->p[P_SLEN] = 64;                             /* four bars, not one */
-        for (i = 0; i < 64u; i++) {
-            uint32_t p = i % 16u;
-            if (p == 0u || p == 8u)                    /* soft surdo 1 & 3 */
-                ww_addhit(d, i, 0x1);
-            if (p == 14u)                              /* pickup into the next bar */
-                ww_addhit(d, i, 0x1);
-            if ((p & 1u) == 0u) {                      /* brush sweep on the 8ths */
-                ww_addhit(d, i, 0x2);
-                ww_addhit(d, i, 0x8);
-            }
-            if (p == 4u || p == 12u)                   /* accents under the sweep */
-                ww_acc(d, i, 0x2);
-            if (p == 0u || p == 3u || p == 6u || p == 10u || p == 12u) {
-                ww_addhit(d, i, 0x40);                 /* 3-2 son clave */
-                ww_acc(d, i, 0x40);
-            }
-            ww_vel(d, i, (p == 0u || p == 8u) ? 78u : (p == 14u) ? 58u :
-                       (p == 4u || p == 12u) ? 40u : 28u);
-        }
-
         ww_sound(b, 0, 5 /* SINE KEY */);              /* round upright bass */
         b->p[P_LEVEL] = 118;
         b->p[P_E0] = 2;     /* TRI: wood, not a sub */
@@ -446,26 +1666,6 @@ static void ww_apply_pack(uint8_t pack)
         b->p[P_SUS] = 60;   b->p[P_REL] = 64;
         b->p[P_SGATE] = 82; b->p[P_REV] = 14;
         b->p[P_SQNT] = 0;   /* the nudges below play */
-        b->p[P_SLEN] = 64;
-        {
-            static const uint8_t ROOT[8] = {45,50,50,43,48,41,47,40};   /* A D D G C F B E */
-            static const uint8_t FIFTH[8] = {52,57,57,50,55,48,54,47};
-            for (i = 0; i < 64u; i++) {
-                uint32_t blk = i / 8u, pos = i % 8u;
-                if (pos == 0u) {
-                    ww_note1(b, i, ROOT[blk]);
-                    ww_vel(b, i, blk == 0u ? 100u : 92u);
-                    step_set_nudge(&b->step[i], 1);    /* sit behind the beat */
-                } else if (pos == 4u) {
-                    ww_note1(b, i, FIFTH[blk]);
-                    ww_vel(b, i, 74u);
-                } else if (pos == 6u) {
-                    ww_note1(b, i, (uint8_t)(ROOT[blk] + 12u));
-                    ww_vel(b, i, 62u);                 /* octave lift */
-                }
-            }
-        }
-
         ww_sound(c, ENGI_PHYS, 2 /* PLUCK: modeled nylon */);
         c->p[P_LEVEL] = 98;
         c->p[P_E1] = 46;    /* STRC: nylon, not steel */
@@ -477,74 +1677,21 @@ static void ww_apply_pack(uint8_t pack)
         c->p[P_SGATE] = 84;                            /* let the 7ths ring */
         c->p[P_CHOR] = 0;   c->p[P_DLY] = 10; c->p[P_REV] = 28;
         c->p[P_SQNT] = 0;
-        c->p[P_SLEN] = 64;
-        {
-            /* rootless bossa voicings: 3rd / 7th / 9th, moving in fifths */
-            static const uint8_t CH[8][3] = {
-                {64,67,71},   /* Am7  (E G B)  */
-                {60,66,69},   /* D7   (C F# A) */
-                {60,65,69},   /* Dm7  (C F A)  */
-                {59,62,65},   /* G7   (B D F)  */
-                {59,64,67},   /* Cmaj7(B E G)  */
-                {60,64,69},   /* Fmaj7(C E A)  */
-                {62,65,69},   /* Bm7b5(D F A)  */
-                {59,62,68},   /* E7   (B D G#) */
-            };
-            static const uint8_t STAB[5] = {0,3,6,10,12};   /* 3-2 clave comping */
-            static const uint8_t SV[5] = {104,60,92,76,56};
-            static const int8_t SN[5] = {2,1,2,1,2};        /* human: ~10-20 ms behind */
-            for (i = 0; i < 64u; i++) {
-                uint32_t p = i % 16u, k;
-                for (k = 0; k < 5u; k++)
-                    if (STAB[k] == p) {
-                        uint32_t blk = i / 8u;
-                        ww_chord(c, i, CH[blk][0], CH[blk][1], CH[blk][2]);
-                        ww_vel(c, i, SV[k]);
-                        step_set_nudge(&c->step[i], SN[k]);
-                    }
-            }
-            ww_nacc(c, 0);
-        }
     } else {                        /* ROCK: deep kit, backbeat, power chords, round bass */
         ww_sound(d, ENGI_DRUM, 1 /* DEEP KIT */);      /* acoustic weight, real drums */
         d->p[P_LEVEL] = 91;
         d->p[P_LN0] = 127; d->p[P_LN1] = 118; d->p[P_LN2] = 0;
         d->p[P_LN3] = 46;  d->p[P_LN4] = 86;  d->p[P_LN5] = 104;
         d->p[P_LN6] = 0;   d->p[P_LN7] = 0;            /* no bell / cowbell */
-        ww_addhit(d, 0, 0x1);  ww_addhit(d, 6, 0x1);   /* kick: 1, & of 2 */
-        ww_addhit(d, 8, 0x1);  ww_addhit(d, 11, 0x1);  /* 3, & of 4 (push) */
-        ww_acc(d, 0, 0x1);     ww_acc(d, 8, 0x1);
-        ww_addhit(d, 4, 0x2);  ww_addhit(d, 12, 0x2);  /* backbeat 2 & 4 */
-        ww_acc(d, 4, 0x2);     ww_acc(d, 12, 0x2);
-        for (i = 0; i < 16u; i += 2)
-            ww_addhit(d, i, 0x8);                      /* eighth hats */
-        ww_acc(d, 2, 0x8);  ww_acc(d, 6, 0x8);
-        ww_acc(d, 10, 0x8); ww_acc(d, 14, 0x8);        /* accented hats */
-        ww_addhit(d, 0, 0x10);                         /* open-hat crash wash */
-        ww_acc(d, 0, 0x10);
-        ww_addhit(d, 14, 0x10);                        /* open hat lift */
-        ww_addhit(d, 13, 0x20);                        /* tom fill */
-        ww_addhit(d, 15, 0x22);                        /* snare+tom fill */
+        d->p[P_SDIV] = 2;
         ww_sound(b, 0, 7 /* SUB BASS */);              /* round, deep electric bass */
+        b->p[P_SDIV] = 2;
         b->p[P_LEVEL] = 91; b->p[P_E4] = 58; b->p[P_E5] = 16; b->p[P_E6] = 24;
         b->p[P_DIST] = 20; b->p[P_SGATE] = 52;
-        {
-            static const uint8_t RB[8] = {45,45,43,43,50,50,45,45}; /* A A G G D D A A */
-            for (i = 0; i < 8u; i++) {
-                ww_note1(b, i * 2u, RB[i]);
-                ww_vel(b, i * 2u, (i & 1u) ? 92u : 116u);
-            }
-        }
-        ww_nacc(b, 0); ww_nacc(b, 8);                  /* accented roots */
         ww_sound(c, 0, 3 /* PWM STR */);               /* A5 G5 D5 A5 */
+        c->p[P_SDIV] = 2;
         c->p[P_LEVEL] = 80; c->p[P_SGATE] = 26; c->p[P_E6] = 92; c->p[P_DIST] = 55;
-        c->p[P_E4] = 86;
-        ww_chord(c, 0, 45, 52, 57);  ww_chord(c, 2, 45, 52, 57);
-        ww_chord(c, 4, 43, 50, 55);  ww_chord(c, 6, 43, 50, 55);
-        ww_chord(c, 8, 50, 57, 62);  ww_chord(c, 10, 50, 57, 62);
-        ww_chord(c, 12, 45, 52, 57); ww_chord(c, 14, 45, 52, 57);
-        ww_chord(c, 15, 45, 52, 57);                   /* push into loop */
-        ww_nacc(c, 0); ww_nacc(c, 8);
+        c->p[P_E4] = 86; c->p[P_E0] = 0;               /* saw: gritty guitar, not an organ */
     }
 
     /* T4 lead: live, scale-locked, voice from the pack's own genre list */
@@ -563,6 +1710,8 @@ static void ww_apply_pack(uint8_t pack)
     song.g[G_SWING] = 0;
     song.g[G_CLOCK] = 0;
     song.sel = WW_LEAD_TRK;
+
+    ww_evolve_apply(0);
 }
 
 /* boot hook: fm1_main calls this after autosave_boot */
@@ -1156,7 +2305,7 @@ static void ww_draw_ufo(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
     uint16_t tree = WW_RGB(30, 86, 74);
     uint16_t accent = WW_CYAN, accent2 = WW_PINK, yellow = WW_YELLOW;
     int32_t i, y;
-    int32_t sq = ww_react_sq, face = ww_react_face;
+    int32_t face = ww_react_face;
     int32_t burst = 0, be = 0, hop = 0;
     uint32_t since, ph = t / (playing ? 70u : 110u);
     int32_t uc = 120 + sway, uy = 80 + bob;
@@ -1509,10 +2658,86 @@ static void ww_draw_cat(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uin
     cv_blit(0, 0);
 }
 
+/* a little dump truck that crosses the near road while the ROCK track plays */
+static void ww_draw_mini_truck(int32_t x, int32_t gy, uint32_t t, uint8_t moving, uint8_t react)
+{
+    uint16_t red = WW_RGB(236, 90, 68);
+    uint16_t red_dk = WW_RGB(150, 48, 46);
+    uint16_t window = WW_RGB(255, 214, 140);
+    uint16_t earth = WW_RGB(98, 62, 36);
+    uint16_t earth_lt = WW_RGB(146, 96, 54);
+    uint16_t steel = WW_RGB(150, 164, 186);
+    uint16_t steel_dk = WW_RGB(80, 92, 116);
+    uint16_t dark = WW_RGB(24, 26, 34);
+    int32_t i, rot, wx, wy, dx, dy;
+    int32_t y = gy + (moving ? (int32_t)ww_wave(t, 260u, 1) : 0);
+
+    cv_rrect(x - 2, gy - 1, 62, 4, 2, WW_RGB(14, 16, 28), WW_RGB(14, 16, 28));
+
+    /* chassis, dump bed with a heap of dirt, and the friendly cab */
+    cv_rrect(x + 2, y - 11, 54, 7, 2, steel_dk, dark);
+    cv_rrect(x, y - 24, 32, 16, 3, red_dk, dark);
+    cv_rrect(x + 2, y - 22, 28, 12, 2, red, red_dk);
+    cv_rect(x + 2, y - 22, 28, 2, ww_mix565(red, WW_WHITE, 90u));
+    cv_rect(x + 1, y - 21, 2, 9, red_dk);
+    ww_disc(x + 7, y - 23, 4, earth);
+    ww_disc(x + 14, y - 24, 5, earth_lt);
+    ww_disc(x + 21, y - 23, 4, earth);
+    ww_disc(x + 14, y - 25, 2, WW_RGB(184, 128, 72));
+    cv_rrect(x + 32, y - 27, 24, 19, 4, red_dk, dark);
+    cv_rrect(x + 34, y - 25, 20, 15, 3, red, red_dk);
+    cv_rect(x + 34, y - 25, 20, 2, ww_mix565(red, WW_WHITE, 90u));
+    cv_rrect(x + 36, y - 23, 14, 9, 2, window, red_dk);
+    cv_rect(x + 40, y - 20, 3, 3, dark);
+    cv_rect(x + 46, y - 20, 3, 3, dark);
+    cv_rect(x + 41, y - 20, 1, 1, WW_WHITE);
+    cv_rect(x + 47, y - 20, 1, 1, WW_WHITE);
+    if (react) {
+        cv_rect(x + 42, y - 17, 4, 2, dark);
+        cv_rect(x + 43, y - 16, 2, 1, dark);
+    } else {
+        cv_rect(x + 42, y - 17, 4, 1, dark);
+    }
+    cv_rect(x + 53, y - 12, 5, 3, steel);
+    ww_disc(x + 54, y - 15, 2, react ? WW_CYAN : WW_GOLD);
+
+    /* beacon, exhaust stack and little puffs */
+    {
+        uint16_t bc = react ? WW_CYAN : (((t / 220u) & 1u) ? WW_ORANGE : WW_RED);
+        cv_rect(x + 41, y - 29, 5, 2, steel_dk);
+        ww_disc(x + 43, y - 31, 3, bc);
+        ww_disc(x + 43, y - 31, 1, WW_WHITE);
+    }
+    cv_rect(x + 29, y - 31, 3, 10, steel_dk);
+    if (moving) {
+        for (i = 0; i < 3; i++) {
+            int32_t q = (int32_t)((t / 85u + (uint32_t)i * 3u) % 9u);
+            wy = y - 33 - q * 3;
+            wx = x + 30 - q * 2;
+            if (q < 6) {
+                ww_disc(wx, wy, 3 - q / 3, q < 3 ? steel : ww_mix565(steel, dark, 100u));
+            }
+        }
+    }
+
+    /* wheels (spinning when rolling) */
+    rot = (moving ? (int32_t)(t / 45u) : 0) & 15;
+    dx = WW_C16[rot] * 3 / 256;
+    dy = WW_S16[rot] * 3 / 256;
+    for (i = 0; i < 2; i++) {
+        wx = x + (i ? 44 : 12);
+        wy = y - 5;
+        ww_disc(wx, wy, 6, dark);
+        ww_disc(wx, wy, 3, steel_dk);
+        ww_disc(wx, wy, 2, steel);
+        cv_rect(wx + dx - 1, wy + dy - 1, 2, 2, WW_WHITE);
+    }
+}
+
 /* ROCK: a dusk construction site. A friendly bulldozer pushes a dirt mound while a
- * little bird watches. ZING brightens the lamp, FIZZ adds exhaust, ECHO leaves
- * dust trails and SPACE opens the sky. A key press flashes a cyan ring and sends
- * dirt flying; the beacon and cab face react. */
+ * little bird watches and a dump truck rolls along the near road. ZING brightens the
+ * lamp, FIZZ adds exhaust, ECHO leaves dust trails and SPACE opens the sky. A key
+ * press flashes a cyan ring and sends dirt flying; the beacon and cab face react. */
 static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, uint8_t playing)
 {
     static uint8_t prev_keys;
@@ -1653,6 +2878,14 @@ static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, u
     ww_disc(212, 176, 3, earth_dk);
     ww_disc(186, 150, 3, earth_dk);
 
+    /* the near road: a dark strip with a scrolling dashed line */
+    cv_rect(0, 178, 240, 16, WW_RGB(26, 28, 44));
+    cv_rect(0, 178, 240, 2, WW_RGB(58, 62, 86));
+    for (i = 0; i < 8; i++) {
+        int32_t dx = i * 32 - (int32_t)((uint32_t)scroll * 2u % 32u) - 8;
+        cv_rect(dx, 187, 14, 2, WW_RGB(128, 98, 58));
+    }
+
     /* ECHO: dust trails behind the machine */
     if (echo > 20) {
         int32_t n = 1 + echo * 2 / 255;
@@ -1779,6 +3012,15 @@ static void ww_draw_dozer(uint32_t t, int32_t bob, int32_t sway, uint8_t keys, u
         if (burst) {
             cv_line_t(birdx - 4, birdy - 3, birdx - 9, birdy - 8, window, 2);
             cv_line_t(birdx + 1, birdy - 4, birdx + 1, birdy - 11, window, 2);
+        }
+    }
+
+    /* the little dump truck crossing the near road while the track plays */
+    if (playing) {
+        uint32_t phase = t % 12000u;
+        if (phase < 5200u) {
+            int32_t truck_x = -60 + (int32_t)(phase * 300u / 5200u);
+            ww_draw_mini_truck(truck_x, 190, t, 1, (uint8_t)(keys || burst));
         }
     }
 

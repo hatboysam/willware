@@ -54,7 +54,13 @@ snap* mode (e.g. `QN_SNAP` on the live lead), not timing; leave it alone.
 - `ww_slide(t, step)` — slide a bass note.
 - `step_set_nudge(&t->step[i], n)` — timing.
 - `P_SLEN` loops the pattern; `NSTEP` is 64. `P_SDIV` is an `N_DIV` index: 2 = 1/16, 4 = 8T.
-  Willware sets 4, so its packs run on an eighth-note-triplet grid; the ARP copies it.
+  TECHNO/HOUSE/BOSSA set 4 (eighth-note-triplet grid); ROCK's auto tracks set 2 so
+  16 steps is a true 4/4 rock bar. The ARP copies the lead's `P_SDIV`.
+- Each pack's auto tracks loop a 64-step phrase over 16 evolution sections (8 moods x
+  2 passes) written by `ww_arrange(pack, sect)` / `ww_arr_<pack>()`. `SECTION=n` renders
+  one section, `EVOLVE=1` advances at phrase boundaries; section 0 is the base groove.
+  Keep each section within the loudness band and adjust `TRIM[][]` rather than hiding a
+  loud section in the test.
 
 ## PHYS engine (`ENGI_PHYS`, 3 voices per part)
 

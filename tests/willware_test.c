@@ -49,9 +49,10 @@ int main(void)
         assert(in_scale(&trk[3], n));
     }
 
-    /* tempo and per-track lengths are set */
+    /* tempo and per-track lengths are set: the three auto parts play a 64-step phrase */
     assert(song.g[G_BPM] == 130);
-    assert(trk[0].p[P_SLEN] == 16 && trk[3].p[P_SLEN] == 16);
+    assert(trk[0].p[P_SLEN] == 64 && trk[1].p[P_SLEN] == 64 && trk[2].p[P_SLEN] == 64);
+    assert(trk[3].p[P_SLEN] == 16);
 
     /* non-electronic pack: SAMBA, slower, acoustic lead from its own list */
     ww_apply_pack(2);
@@ -61,9 +62,10 @@ int main(void)
     for (k = 0; k < 27u; k++)
         assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
 
-    /* ROCK: new pack, 112 BPM, its own lead from its list, still scale-locked */
+    /* ROCK: true 1/16 grid so 16 steps = one 4/4 bar; its own lead, still scale-locked */
     ww_apply_pack(3);
     assert(song.g[G_BPM] == 120);
+    assert(trk[0].p[P_SDIV] == 2 && trk[1].p[P_SDIV] == 2 && trk[2].p[P_SDIV] == 2);
     assert(trk[3].preset == ww_packs[3].leads[ww_packs[3].def]);
     for (k = 0; k < 27u; k++)
         assert(in_scale(&trk[3], (int)kb_map(&trk[3], k)));
@@ -88,6 +90,55 @@ int main(void)
         assert(trk[3].p[P_CHRD] == 0 && trk[3].p[P_VOICE] == V_POLY);
     }
 
-    printf("willware: packs 0..3, 3 auto tracks + live scale-locked poly lead, 27/27 keys in scale\n");
+    /* every pack's 16 evolution sections have drums, bass and chords, leave the lead empty and stay playable */
+    for (p = 0; p < WW_NPACK; p++) {
+        uint32_t s;
+        ww_apply_pack((uint8_t)p);
+        assert(ww_evo_sect == 0);
+        for (s = 0; s < WW_EVO_SECTIONS; s++) {
+            int nd = 0, nb = 0, nc = 0, j;
+            ww_evolve_apply((uint8_t)s);
+            assert(ww_evo_sect == s);
+            assert(trk[0].p[P_SLEN] == 64 && trk[1].p[P_SLEN] == 64 && trk[2].p[P_SLEN] == 64);
+            for (j = 0; j < 64; j++) {
+                uint32_t k;
+                if (trk[0].step[j].hit) nd++;
+                if (trk[1].step[j].n) {
+                    nb++;
+                    assert(trk[1].step[j].n == 1);
+                    assert(trk[1].step[j].note[0] >= 24 && trk[1].step[j].note[0] <= 96);
+                }
+                if (trk[2].step[j].n) {
+                    nc++;
+                    assert(trk[2].step[j].n <= 4);
+                    for (k = 0; k < trk[2].step[j].n; k++)
+                        assert(trk[2].step[j].note[k] >= 24 && trk[2].step[j].note[k] <= 96);
+                }
+                assert(trk[3].step[j].n == 0 && trk[3].step[j].hit == 0);
+            }
+            assert(nd >= 4 && nb >= 4 && nc >= 2);
+        }
+    }
+
+    /* loop-boundary polling advances one section per phrase and resets on stop or pack change */
+    ww_apply_pack(0);
+    song.playing = 1;
+    trk[0].seq_idx = 63;
+    ww_evolve_poll();                   /* the sequencer's pre-roll index: not a loop yet */
+    trk[0].seq_idx = 0;
+    ww_evolve_poll();
+    trk[0].seq_idx = 63;
+    ww_evolve_poll();
+    assert(ww_evo_sect == 0);
+    trk[0].seq_idx = 0;
+    ww_evolve_poll();
+    assert(ww_evo_sect == 1);
+    song.playing = 0;
+    ww_evolve_poll();
+    assert(ww_evo_sect == 0);
+    ww_apply_pack(0);
+    song.playing = 0;
+
+    printf("willware: packs 0..3, 3 auto tracks + live scale-locked poly lead, 27/27 keys in scale, 16 evolving sections\n");
     return 0;
 }

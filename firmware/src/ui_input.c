@@ -1578,14 +1578,15 @@ static void ui_input(void)
     follow_poll();                                      /* (1.6, #242: SEQ's roll follows the play position) */
     if (scr_input(pressed, notes))                      /* MENU > SCREEN OFF: dark, or the wake gesture: swallowed */
         return;                                         /* (before the buttons' timers: no tap or hold after it) */
-    if (ww_ui_on()) {                                   /* Willware kid mode: only transport + octave + REC reach
-                                                         * the normal page logic; page buttons are ignored */
+    if (ww_ui_on()) {                                   /* Willware kid mode: only transport + octave reach the
+                                                         * normal page logic; REC and page buttons do nothing */
         int32_t es;
         static uint32_t chord_t0, arp_t0;
         static uint8_t chord_hold, chord_done, arp_hold, arp_done;
         uint32_t held = fm1_in.buttons;
-        pressed &= (1u << panel.btn[B_PLAY]) | (1u << panel.btn[B_REC]) |
+        pressed &= (1u << panel.btn[B_PLAY]) |
                    (1u << panel.btn[B_OCTUP]) | (1u << panel.btn[B_OCTDN]);
+        ui.rec_t0 = 0;                                  /* REC is inert in kid mode: no arming, no REC layer */
         /* grown-up activation: a page button held for 1.2 s (page buttons are ignored here) */
         if ((held >> panel.btn[B_SCL]) & 1u) {
             if (!chord_hold) {
@@ -1630,6 +1631,10 @@ static void ui_input(void)
     }
     home = btn_hold(&ui.home_t0, B_HOME, now, 1);
     rec = btn_hold(&ui.rec_t0, B_REC, now, 0);          /* (a tap; held, the REC layer: ui_layer.c) */
+    if (ww_ui_on()) {
+        rec = BT_NONE;                                  /* Willware kid mode: REC is a dead button */
+        ui.rec_t0 = 0;
+    }
     save = btn_hold(&ui.save_t0, B_SAVE, now, !ui.menu && !ui.confirm);   /* held: UNDO (ui.c undo_swap) */
     layer_lock_input(pressed);                          /* (#83: a button closes a locked layer) */
     layer_arm(pressed, now);

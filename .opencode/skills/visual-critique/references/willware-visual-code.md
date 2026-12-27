@@ -15,14 +15,14 @@ map the visual critic and the implementer need.
 
 | Function | Region / role |
 | --- | --- |
-| `ww_draw_static` | Full screen chrome: title, transport icon, PACK/LEAD chips, knob strip. |
-| `ww_draw_knobs` | 240x46 strip at (0,190): four macro knobs, gauges, icon, pointer wobble. |
-| `ww_draw_char` | 160x100 buddy at (40,34): body shape, face, arms, beat dots, key sparkles. |
-| `ww_draw_ufo` | TECHNO / SAW LEAD scene. |
-| `ww_draw_piano` | SINE KEY / HOUSE keys scene. |
-| `ww_draw_guitar` | BOSSA / PLUCK guitar scene. |
-| `ww_draw_dozer` | ROCK bulldozer scene. |
-| `ww_draw_react` | Full-screen sparse overlay for a knob turn (SUN / WOBBLE / ECHO / ROCKET). |
+| `ww_draw_flash_overlay` | Transient PACK/LEAD labels drawn into the scene canvas before the single blit. |
+| `ww_draw_knobs` | 240x38 strip at (0,202): four monochrome macro knobs, gauges, icons, pointer wobble. |
+| `ww_draw_ufo` | TECHNO scene: friendly UFO over a night hill with beam and lit house. |
+| `ww_draw_cat` | HOUSE scene: cat at a dusk window with record player, lamp and curtains. |
+| `ww_draw_guitar` | BOSSA scene: sunset veranda guitar with bound body, bird, string lights, plant. |
+| `ww_draw_dozer` | ROCK scene: bulldozer pushing a dirt mound, bird, cone, and near road. |
+| `ww_draw_mini_truck` | ROCK foreground dump truck crossing the road while playing; reacts to keys. |
+| `ww_draw_react` | Full-screen knob reaction (SUN / WOBBLE / ECHO / STAR SPIRAL). |
 | `ww_ui_draw` | Owns all dirty signatures, beat timing, blink, scene choice and reaction lifetime. |
 
 ## Animation state
@@ -35,11 +35,13 @@ map the visual critic and the implementer need.
   and restarts the reaction after a 300 ms gap.
 - `ww_wob_k`, `ww_wob_t0`, `ww_wob_last`: the knob just turned; its pointer tilts and its
   disc grows.
-- `ww_csig`, `ww_ksig`, `ww_sig`: render signatures. Static chrome redraws only when the
-  pack/lead/transport/chord/arp changes; the buddy/scene redraws at roughly 30 fps
-  (`fm1_ms / 33`); the knob strip redraws at roughly 18 fps while turning (`fm1_ms / 55`).
-- Beat animation derives from `song.g[G_BPM]`: bob, sway, arms, mouth and the four beat
-  dots. A key down widens the eyes, opens the grin and hops the body.
+- `ww_csig`, `ww_ksig`: render signatures. The scene redraws at roughly 30 fps
+  (`fm1_ms / 33`), with the pack, key state and transport in its signature; the knob
+  strip redraws when macro values or the turn wobble change.
+- Beat animation derives from `song.g[G_BPM]`: bob and sway on the beat. A key down
+  hops the vehicle/character and triggers the scene's note burst.
+- The scene is chosen only by `ww_pack` (0 UFO, 1 cat, 2 guitar, 3 dozer); lead changes
+  only swap the transient lead label and preview a note.
 
 ## Input script for fm1-live
 

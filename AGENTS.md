@@ -36,9 +36,9 @@ cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/bsp/chip \
 | `firmware/src/willware.c` | Almost all Willware code: pack arrangements, lead voicing, kid UI, scenes, knob reactions. |
 | `firmware/src/ui_input.c` | Routes kid-mode input; owns the 1.2 s SCL/ARP holds and the encoder roles. |
 | `firmware/src/ui_draw.c` | Calls `ww_ui_draw()` before drawing the normal page. |
-| `firmware/src/main.c` | Calls `ww_boot()` at startup. |
-| `tests/willware_test.c` | Pack structure, scale lock, polyphony, chord/ARP invariants. |
-| `tests/loudness_test.c` | Auto-mix and lead-mix loudness guard across all packs. |
+| `firmware/src/main.c` | Calls `ww_boot()` at startup and `ww_evolve_poll()` each frame. |
+| `tests/willware_test.c` | Pack structure, scale lock, polyphony, chord/ARP and evolution-section invariants. |
+| `tests/loudness_test.c` | Auto/lead loudness guard across all packs and all 16 evolution sections. |
 | `docs/h1-graphics-style.md` | h1 graphics/style reference, COZY style breakdown, and Willware visual priorities. |
 | `tools/flash.sh` | One-command build + USB-MIDI flash, with its own Python venv. |
 | `opencode.json` | `native-audio` and `visual-critic` subagent definitions. |
@@ -50,9 +50,19 @@ cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/bsp/chip \
 
 - Four tracks: `0` drums, `1` bass, `2` chords, `3` live lead. Tracks 0–2 are
   sequenced; track 3 has no steps and is played by the keys.
-- `ww_apply_pack(p)` resets all four tracks and rebuilds the whole arrangement.
-  `ww_boot()` calls it at startup, deliberately overriding the autosave. Change a
-  pack by editing its branch, not by editing stored steps.
+- `ww_apply_pack(p)` resets all four tracks, installs the pack's sounds/macros and
+  builds section 0. `ww_boot()` calls it at startup, deliberately overriding the
+  autosave. Change a pack by editing its arrangement functions, not by editing
+  stored steps.
+- Each pack's three auto tracks play a 64-step phrase. `ww_arrange(pack, sect)`
+  writes one of 16 sections (8 moods × 2 passes); `ww_evolve_poll()` (called from
+  `main.c` every frame) watches track 0's loop and swaps to the next section at
+  the loop boundary, resetting to section 0 on stop/pack change. Section 0 is the
+  base groove. Keep pattern edits in the `ww_arr_*` functions and level trims in
+  `TRIM[][]`; writes are interrupt-locked.
+- REC is inert in kid mode: `ui_input.c` masks it from `pressed`, clears
+  `ui.rec_t0`, and skips `rec_tap()`, so it cannot arm recording, start transport
+  or open the REC layer. Page buttons (except grown-up SCL/ARP holds) are ignored.
 - `ww_packs[]` is the source of truth for names, BPM, lead preset list, default
   lead, and lead engine.
 - The lead is live-only, A-minor-pentatonic (`P_ROOT=9`, `P_SCALE=6` MPEN) and
@@ -77,7 +87,7 @@ cc -O1 -w -Ibuild/gen -Ifirmware/src -Ifirmware/bsp/chip \
 | 0 | TECHNO | 130 | Four-on-the-floor, rolling 16th hats, acid 303 bass, Am7 rave stabs, wide poly lead. |
 | 1 | HOUSE | 124 | TIGHT kit, offbeat Am9–Fmaj9–Dm9–G13 rootless stabs, octave/fifth pumping bass, warm PWM organ lead. |
 | 2 | BOSSA | 96 | Four-bar descending fifths, rootless 3rd/7th/9th PHYS nylon comping, TRI upright bass, DEEP KIT brushes + 3-2 clave, PHYS lead. |
-| 3 | ROCK | 120 | DEEP kit backbeat, A5/G5/D5 power chords, SUB bass eighths, one saw lead. |
+| 3 | ROCK | 120 | True 1/16 grid (16 steps = one 4/4 bar): DEEP kit backbeat, one power chord per bar (A5–G5–D5–A5 base, 4-bar progressions), SUB bass eighths, one driven saw lead. |
 
 ## Audio iteration
 
@@ -90,8 +100,9 @@ SOLO=3 .opencode/skills/native-audio-critique/scripts/render.sh /tmp/part.wav 2 
 ```
 
 Arguments are `OUT.wav PACK SECONDS`. `LEAD=1` adds a scratch melody on track 4;
-`SOLO=1..4` mutes the others. The wrapper always recompiles the renderer, so it
-cannot silently render stale pack code.
+`SOLO=1..4` mutes the others; `SECTION=n` renders evolution section 0..15;
+`EVOLVE=1` advances sections at loop boundaries during the render. The wrapper
+always recompiles the renderer, so it cannot silently render stale pack code.
 
 Then ask the `native-audio` subagent with file paths only, a hard word budget,
 and a request for `score /10`, top 3 ordered issues, and concrete fixes. Re-render
@@ -100,10 +111,11 @@ the smallest change and follow up in the **same subagent session**. Stop after
 
 Loudness is part of the pack contract, not a final mix tweak. `tests/loudness_test.c`
 renders every pack's auto mix and default-lead mix and requires them to sit in the
-same band (roughly -17 dBFS lead, -19 dBFS auto, peaks below -2.5 dBFS). When a
-pack is added or a lead is replaced, render it and adjust `P_LEVEL` until the
-guard passes; do not make the test fit the mix. `LEAD_IDX=n` renders one of the
-pack's other lead voices with the scratch melody.
+same band (roughly -17 dBFS lead, -19 dBFS auto, peaks below -2.5 dBFS), then checks
+all 16 evolution sections' auto mixes for the same band and peak limit. When a
+pack is added, a lead is replaced, or a section changes, render it and adjust
+`P_LEVEL`/`TRIM[][]` until the guard passes; do not make the test fit the mix.
+`LEAD_IDX=n` renders one of the pack's other lead voices with the scratch melody.
 
 Parameter meanings, level/time tables, and previous bossa values are in
 `.opencode/skills/native-audio-critique/references/willware-audio-params.md`.
@@ -160,15 +172,26 @@ fm1-live (or use F4) so it loads the new `build/felucca.fwsc`.
 ## Known traps
 
 - **`P_SDIV = 4` is 8T, not 1/16.** `N_DIV` is `{"1/4","1/8","1/16","1/32","8T",
-  "16T", …}`, so index 4 is an eighth-note triplet. All packs currently run on that
-  grid and the ARP copies it. Changing it to 2 (true 1/16) retimes every
-  arrangement; audition and update goldens before doing it.
+  "16T", …}`, so index 4 is an eighth-note triplet. TECHNO, HOUSE and BOSSA run
+  on that grid; ROCK's auto tracks deliberately use `P_SDIV = 2` (true 1/16) so
+  its 16-step pattern is a real 4/4 rock bar. Changing any other pack to 2
+  retimes its arrangement; audition and update goldens before doing it.
 - **Fast close intervals need headroom.** The old ROCK lead used a FUZZ insert
   plus `P_DIST=70`; that intermodulated semitone pairs (E4/F4, A4/B4) into one
   buzz. The fix is `P_ITYPE=0`, `P_DIST=45`. Keep the drive moderate, or A/B the
   exact pair again.
 - **Voices are shared.** `NVOICE=8` covers all four parts; a PHYS part has only 3
-  voices. Missing notes are usually voice stealing, not mix.
+  voices. Missing notes are usually voice stealing, not mix. BOSSA's melodic
+  mood (`mood == 6`) deliberately uses 2-note comping so its high melody notes
+  do not steal the chord's upper note.
+- **ROCK chords are true-1/16 power chords in guitar register.** The chord track
+  uses preset 3 with tight dual saws (`P_E0=0`, `P_E2=64`, `P_E1=2`), cutoff
+  74-82, low resonance, a little `P_E3` pick noise, fast pick attack, medium
+  decay/sustain (`P_SUS=46`) and a HARD-clip INSERT with cab roll-off (`P_IB=76`)
+  for amp crunch; roots are voiced an octave above the bass (`ww_power` gets
+  `root+12`) with one power chord per 4/4 bar and accented downbeats against
+  softer palm-muted 8ths. The clean mood uses a gentle SOFT insert. The ROCK
+  lead keeps its own moderate drive (`P_DIST=48`) for close pairs.
 - **One velocity per drum step.** All lanes on a step share velocity; balance
   quiet lanes with `P_LN0..P_LN7` and `ww_acc()`.
 - **No true strum.** A step fires its notes together. Approximate with nudges,
